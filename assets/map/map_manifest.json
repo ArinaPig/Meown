@@ -1,0 +1,93 @@
+{
+  "complete": true,
+  "canvas": [
+    480,
+    800
+  ],
+  "layers": [
+    {
+      "name": "map_background",
+      "texture": "res://assets/map/background/portrait.png",
+      "position": [
+        0,
+        0
+      ],
+      "size": [
+        480,
+        800
+      ],
+      "z_index": -20,
+      "required": true
+    },
+    {
+      "name": "main_path",
+      "texture": "res://assets/map/paths/portrait.png",
+      "position": [
+        0,
+        0
+      ],
+      "size": [
+        480,
+        800
+      ],
+      "z_index": -8,
+      "required": true
+    },
+    {
+      "name": "neighborhood_details",
+      "texture": "res://assets/map/nature/portrait.png",
+      "position": [
+        0,
+        0
+      ],
+      "size": [
+        480,
+        800
+      ],
+      "z_index": -4,
+      "required": true
+    },
+    {
+      "name": "shop_building",
+      "texture": "res://assets/map/buildings/shop.png",
+      "position": [
+        62,
+        214
+      ],
+      "size": [
+        128,
+        128
+      ],
+      "z_index": 2,
+      "required": true
+    },
+    {
+      "name": "home_building",
+      "texture": "res://assets/map/buildings/home.png",
+      "position": [
+        286,
+        348
+      ],
+      "size": [
+        128,
+        128
+      ],
+      "z_index": 2,
+      "required": true
+    },
+    {
+      "name": "party_picnic",
+      "texture": "res://assets/map/buildings/party_picnic.png",
+      "position": [
+        90,
+        540
+      ],
+      "size": [
+        128,
+        128
+      ],
+      "z_index": 2,
+      "required": true
+    }
+  ]
+}

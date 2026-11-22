@@ -116,7 +116,7 @@ func _validate_manifest(path: String, expected_canvas: Vector2i, label: String) 
 				valid = false
 			continue
 
-		if not FileAccess.file_exists(texture_path):
+		if not ResourceLoader.exists(texture_path):
 			if is_required:
 				push_error(label + ": missing required texture " + texture_path)
 				valid = false

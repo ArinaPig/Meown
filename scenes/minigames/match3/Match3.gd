@@ -7,7 +7,7 @@ extends Control
 const BOARD_SIZE := 7
 const TASK_AMOUNT := 12
 const STARTING_MOVES := 20
-const TILE_NAMES: Array[String] = ["рыбок", "бутылочек молока", "пирожных", "пончиков", "кусочков сыра", "курочек", "клубочков"]
+const TILE_NAMES: Array[String] = ["рыбок", "бутылочек молока", "пирожных", "пончиков", "кусочков сыра", "сосисок", "клубочков"]
 const TILE_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/minigames/match3/fish.png"),
 	preload("res://assets/minigames/match3/milk.png"),

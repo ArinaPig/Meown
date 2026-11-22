@@ -5,17 +5,16 @@ extends Control
 const PORTRAIT_MANIFEST_PATH := "res://assets/map/map_manifest.json"
 const LANDSCAPE_MANIFEST_PATH := "res://assets/map/map_manifest.landscape.json"
 const REQUIRED_LAYER_NAMES := ["map_background", "main_path", "shop_building", "home_building", "party_picnic"]
+const PORTRAIT_CANVAS := Vector2(480.0, 800.0)
+const LANDSCAPE_CANVAS := Vector2(1280.0, 800.0)
 
 var _asset_pack_active: bool = false
 var _loaded_layers: int = 0
-var _layout_is_landscape: bool = false
+var _layout_canvas := Vector2.ZERO
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_layout_is_landscape = _is_landscape_layout()
-	get_viewport().size_changed.connect(_on_viewport_size_changed)
-	_load_asset_pack()
 
 func is_asset_pack_active() -> bool:
 	return _asset_pack_active
@@ -23,18 +22,14 @@ func is_asset_pack_active() -> bool:
 func get_loaded_layer_count() -> int:
 	return _loaded_layers
 
-func _is_landscape_layout() -> bool:
-	var viewport_size := get_viewport_rect().size
-	return viewport_size.x > viewport_size.y and viewport_size.x >= 700.0
-
-func _on_viewport_size_changed() -> void:
-	var next_is_landscape := _is_landscape_layout()
-	if next_is_landscape == _layout_is_landscape:
+func set_landscape_layout(is_landscape: bool) -> void:
+	var canvas := LANDSCAPE_CANVAS if is_landscape else PORTRAIT_CANVAS
+	if canvas == _layout_canvas:
 		return
 
-	_layout_is_landscape = next_is_landscape
+	_layout_canvas = canvas
 	_clear_loaded_layers()
-	_load_asset_pack()
+	_load_asset_pack(LANDSCAPE_MANIFEST_PATH if is_landscape else PORTRAIT_MANIFEST_PATH)
 
 func _clear_loaded_layers() -> void:
 	for child in get_children():
@@ -44,8 +39,7 @@ func _clear_loaded_layers() -> void:
 	_asset_pack_active = false
 	_loaded_layers = 0
 
-func _load_asset_pack() -> void:
-	var manifest_path := LANDSCAPE_MANIFEST_PATH if _layout_is_landscape else PORTRAIT_MANIFEST_PATH
+func _load_asset_pack(manifest_path: String) -> void:
 	if not FileAccess.file_exists(manifest_path):
 		return
 
@@ -69,7 +63,7 @@ func _load_asset_pack() -> void:
 		push_warning("Map assets: manifest canvas must be [width, height]. Keeping the built-in map.")
 		return
 
-	var expected_canvas := Vector2(1280.0, 800.0) if _layout_is_landscape else Vector2(480.0, 800.0)
+	var expected_canvas := _layout_canvas
 	var manifest_canvas := Vector2(float(canvas_value[0]), float(canvas_value[1]))
 	if manifest_canvas != expected_canvas:
 		# Never stretch portrait artwork across the landscape tablet layout, or vice versa.

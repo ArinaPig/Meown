@@ -5,35 +5,42 @@ const MAP_ASSET_LAYER_SCRIPT := preload("res://scenes/map/MapAssetLayer.gd")
 const CAFE_BG := Color("#FAD2B8")
 const CAFE_PANEL := Color("#FFF0D8")
 const CAFE_BROWN := Color("#65372F")
-const CAFE_MUTED := Color("#A7654F")
 const CAFE_PINK := Color("#F2A5B5")
 const CAFE_SAGE := Color("#BDD2AA")
 const CAFE_BLUE := Color("#A9C8E3")
 const CAFE_YELLOW := Color("#F6CF79")
 
-var map_asset_layer: Node
+var map_asset_layer: MAP_ASSET_LAYER_SCRIPT
 var status_label: Label
 var shop_button: Button
 var home_button: Button
 var party_button: Button
 var transition_overlay: ColorRect
 var _transitioning: bool = false
-var _button_tweens: Dictionary = {}
 var _animation_time: float = 0.0
 var _map_scale: float = 1.0
 var _map_origin: Vector2 = Vector2.ZERO
-const PORTRAIT_DESIGN_SIZE := Vector2(480.0, 800.0)
-const LANDSCAPE_DESIGN_SIZE := Vector2(1280.0, 800.0)
+const PORTRAIT_DESIGN_SIZE := MAP_ASSET_LAYER_SCRIPT.PORTRAIT_CANVAS
+const LANDSCAPE_DESIGN_SIZE := MAP_ASSET_LAYER_SCRIPT.LANDSCAPE_CANVAS
+const MEADOW := Color("#A5BD84")
 var _map_landscape := false
 var _map_design_size := PORTRAIT_DESIGN_SIZE
+var _touch_button: Button
+var _touch_index := -1
 
 func _process(delta: float) -> void:
 	_animation_time += delta
-	if map_asset_layer == null or not bool(map_asset_layer.call("is_asset_pack_active")):
-		queue_redraw()
+	queue_redraw()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var meadow := ColorRect.new()
+	meadow.color = MEADOW
+	meadow.z_index = -30
+	meadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(meadow)
+	meadow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	map_asset_layer = MAP_ASSET_LAYER_SCRIPT.new()
 	map_asset_layer.name = "MapAssetLayer"
 	add_child(map_asset_layer)
@@ -44,7 +51,7 @@ func _ready() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if map_asset_layer != null and bool(map_asset_layer.call("is_asset_pack_active")):
+	if map_asset_layer != null and map_asset_layer.is_asset_pack_active():
 		return
 
 	var size := get_viewport_rect().size
@@ -248,6 +255,9 @@ func _build_interface() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 34)
 	title.add_theme_color_override("font_color", CAFE_BROWN)
+	title.add_theme_stylebox_override("normal", _button_style(CAFE_PANEL, CAFE_BROWN))
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.z_index = 10
 	add_child(title)
 
 	var subtitle := Label.new()
@@ -256,25 +266,24 @@ func _build_interface() -> void:
 	subtitle.position = Vector2(20, 66)
 	subtitle.size = Vector2(440, 28)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_size_override("font_size", 14)
-	subtitle.add_theme_color_override("font_color", CAFE_MUTED)
+	subtitle.add_theme_color_override("font_color", CAFE_BROWN)
+	subtitle.z_index = 10
 	add_child(subtitle)
 
-	shop_button = _make_location_button("МАГАЗИН\nТри в ряд", Rect2(48, 350, 154, 62))
+	shop_button = _make_location_button("МАГАЗИН\nТри в ряд", Color("#FFEBCA"))
 	shop_button.tooltip_text = "Магазин — игра «Три в ряд». "
-	_setup_location_button(shop_button)
 	shop_button.pressed.connect(_open_shop)
 	add_child(shop_button)
 
-	home_button = _make_location_button("ДОМИК\nПоиск предметов", Rect2(263, 485, 174, 62))
+	home_button = _make_location_button("ДОМИК\nПоиск предметов", Color("#EDF1D2"))
 	home_button.tooltip_text = "Домик — поиск предметов."
-	_setup_location_button(home_button)
 	home_button.pressed.connect(_open_search)
 	add_child(home_button)
 
-	party_button = _make_location_button("ВЕЧЕРИНКА\nCat.io", Rect2(66, 680, 178, 58))
+	party_button = _make_location_button("ВЕЧЕРИНКА\nCat.io", Color("#FAE0DB"))
 	party_button.tooltip_text = "Вечеринка — Cat.io."
-	_setup_location_button(party_button)
 	party_button.pressed.connect(_open_party)
 	add_child(party_button)
 
@@ -287,6 +296,8 @@ func _build_interface() -> void:
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.add_theme_font_size_override("font_size", 13)
 	status_label.add_theme_color_override("font_color", CAFE_BROWN)
+	status_label.add_theme_stylebox_override("normal", _button_style(CAFE_PANEL, CAFE_BROWN))
+	status_label.z_index = 10
 	add_child(status_label)
 	_refresh_locations()
 
@@ -296,50 +307,46 @@ func _update_responsive_layout() -> void:
 	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
 		return
 
-	_map_landscape = viewport_size.x > viewport_size.y and viewport_size.x >= 700.0
+	_clear_touch()
+	_map_landscape = viewport_size.x > viewport_size.y
 	_map_design_size = LANDSCAPE_DESIGN_SIZE if _map_landscape else PORTRAIT_DESIGN_SIZE
 	_map_scale = minf(viewport_size.x / _map_design_size.x, viewport_size.y / _map_design_size.y)
-	# On narrow phones, gently zoom the portrait map to use more vertical space.
-	# The small horizontal crop is compensated by keeping interactive controls inside the safe area.
-	if not _map_landscape and viewport_size.x < 420.0:
-		_map_scale *= 1.1
-	_map_scale = maxf(_map_scale, 0.1)
 	_map_origin = (viewport_size - _map_design_size * _map_scale) * 0.5
 
-	if is_instance_valid(map_asset_layer):
-		map_asset_layer.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		map_asset_layer.position = _map_origin
-		map_asset_layer.size = _map_design_size
-		map_asset_layer.scale = Vector2.ONE * _map_scale
+	map_asset_layer.set_landscape_layout(_map_landscape)
+	map_asset_layer.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	map_asset_layer.position = _map_origin
+	map_asset_layer.size = _map_design_size
+	map_asset_layer.scale = Vector2.ONE * _map_scale
 
 	var title := get_node_or_null("MapTitle") as Label
 	if title != null:
-		_layout_map_control(title, Rect2(0, 18, _map_design_size.x, 54 if _map_landscape else 48))
+		_layout_map_control(title, Rect2((_map_design_size.x - 248.0) * 0.5, 8, 248, 60))
 		title.add_theme_font_size_override("font_size", 42 if _map_landscape else 34)
 
 	var subtitle := get_node_or_null("MapSubtitle") as Label
 	if subtitle != null:
-		_layout_map_control(subtitle, Rect2(24, 70, _map_design_size.x - 48, 32))
+		_layout_map_control(subtitle, Rect2(24, 84, _map_design_size.x - 48, 28))
 		subtitle.add_theme_font_size_override("font_size", 20 if _map_landscape else 17)
 
 	if _map_landscape:
 		if is_instance_valid(shop_button):
-			_layout_map_control(shop_button, Rect2(170, 510, 260, 76))
+			_layout_map_control(shop_button, Rect2(170, 424, 260, 76))
 		if is_instance_valid(home_button):
-			_layout_map_control(home_button, Rect2(510, 510, 260, 76))
+			_layout_map_control(home_button, Rect2(510, 424, 260, 76))
 		if is_instance_valid(party_button):
-			_layout_map_control(party_button, Rect2(850, 510, 260, 76))
+			_layout_map_control(party_button, Rect2(850, 424, 260, 76))
 		if is_instance_valid(status_label):
-			_layout_map_control(status_label, Rect2(30, 730, 1220, 42))
+			_layout_map_control(status_label, Rect2(340, 725, 600, 52))
 	else:
 		if is_instance_valid(shop_button):
-			_layout_map_control(shop_button, Rect2(48, 350, 154, 62))
+			_layout_map_control(shop_button, Rect2(48, 346, 154, 68))
 		if is_instance_valid(home_button):
-			_layout_map_control(home_button, Rect2(263, 485, 174, 62))
+			_layout_map_control(home_button, Rect2(253, 478, 194, 68))
 		if is_instance_valid(party_button):
-			_layout_map_control(party_button, Rect2(66, 680, 178, 58))
+			_layout_map_control(party_button, Rect2(66, 674, 178, 68))
 		if is_instance_valid(status_label):
-			_layout_map_control(status_label, Rect2(40 if get_viewport_rect().size.x < 420.0 else 20, 750, 400 if get_viewport_rect().size.x < 420.0 else 440, 34))
+			_layout_map_control(status_label, Rect2(20, 748, 440, 46))
 
 	for button in [shop_button, home_button, party_button]:
 		if is_instance_valid(button):
@@ -349,56 +356,55 @@ func _update_responsive_layout() -> void:
 
 	if is_instance_valid(transition_overlay):
 		transition_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	set_process(not map_asset_layer.is_asset_pack_active())
 	queue_redraw()
 
 func _layout_map_control(control: Control, design_rect: Rect2) -> void:
 	control.position = _map_origin + design_rect.position * _map_scale
 	control.size = design_rect.size
-	if control is Button:
-		control.pivot_offset = design_rect.size * 0.5
 	control.scale = Vector2.ONE * _map_scale
 
-func _make_location_button(caption: String, rect: Rect2) -> Button:
+func _make_location_button(caption: String, fill: Color) -> Button:
 	var button := Button.new()
-	button.position = rect.position
-	button.size = rect.size
 	button.text = caption
+	button.z_index = 10
 	button.add_theme_font_size_override("font_size", 14)
 	button.add_theme_color_override("font_color", CAFE_BROWN)
 	button.add_theme_color_override("font_disabled_color", Color("#A98B7C"))
-	button.add_theme_stylebox_override("normal", _button_style(CAFE_PANEL, CAFE_BROWN))
+	button.add_theme_stylebox_override("normal", _button_style(fill, CAFE_BROWN))
 	button.add_theme_stylebox_override("hover", _button_style(Color("#FFF8EA"), CAFE_PINK))
 	button.add_theme_stylebox_override("pressed", _button_style(Color("#F6D6C7"), CAFE_BROWN))
 	button.add_theme_stylebox_override("disabled", _button_style(Color("#E5CBBE"), Color("#B99D90")))
 	button.focus_mode = Control.FOCUS_NONE
 	return button
 
-func _setup_location_button(button: Button) -> void:
-	button.pivot_offset = button.size * 0.5
-	button.mouse_entered.connect(_animate_button.bind(button, Vector2(1.035, 1.035), 0.12))
-	button.mouse_exited.connect(_animate_button.bind(button, Vector2.ONE, 0.12))
-	button.button_down.connect(_animate_button.bind(button, Vector2(0.96, 0.96), 0.07))
-	button.button_up.connect(_on_location_button_released.bind(button))
-
-func _on_location_button_released(button: Button) -> void:
-	var target := Vector2(1.035, 1.035) if button.is_hovered() else Vector2.ONE
-	_animate_button(button, target, 0.10)
-
-func _animate_button(button: Button, target_scale: Vector2, duration: float) -> void:
-	if not is_instance_valid(button):
+# Handle touch independently of mouse emulation, which is disabled for the minigames.
+func _input(event: InputEvent) -> void:
+	if not event is InputEventScreenTouch or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 
-	var button_id := button.get_instance_id()
-	if _button_tweens.has(button_id):
-		var previous_tween: Variant = _button_tweens[button_id]
-		if is_instance_valid(previous_tween):
-			previous_tween.kill()
+	if event.pressed and _touch_index == -1:
+		for button in [shop_button, home_button, party_button]:
+			if not button.disabled and button.get_global_rect().has_point(event.position):
+				_touch_button = button
+				_touch_index = event.index
+				button.modulate = Color(0.92, 0.87, 0.81)
+				get_viewport().set_input_as_handled()
+				return
+	elif not event.pressed and event.index == _touch_index:
+		var button := _touch_button
+		_clear_touch()
+		get_viewport().set_input_as_handled()
+		if not event.canceled and not button.disabled and button.get_global_rect().has_point(event.position):
+			button.pressed.emit()
 
-	var tween := create_tween()
-	_button_tweens[button_id] = tween
-	tween.set_trans(Tween.TRANS_BACK)
-	tween.set_ease(Tween.EASE_OUT)
-	tween.tween_property(button, "scale", target_scale * _map_scale, duration)
+
+func _clear_touch() -> void:
+	if is_instance_valid(_touch_button):
+		_touch_button.modulate = Color.WHITE
+	_touch_button = null
+	_touch_index = -1
+
 
 func _create_transition_overlay() -> void:
 	transition_overlay = ColorRect.new()
@@ -452,7 +458,11 @@ func _button_style(fill: Color, outline: Color) -> StyleBoxFlat:
 	style.bg_color = fill
 	style.border_color = outline
 	style.set_border_width_all(3)
-	style.set_corner_radius_all(10)
+	style.set_corner_radius_all(6)
+	style.corner_detail = 2
+	style.shadow_color = Color("#65463F32")
+	style.shadow_size = 4
+	style.shadow_offset = Vector2(0, 3)
 	style.content_margin_left = 5
 	style.content_margin_right = 5
 	style.content_margin_top = 5

@@ -11,6 +11,7 @@ func _input_event(_viewport, event, _shape_idx):
 		return
 
 	var pressed := false
+
 	if event is InputEventMouseButton:
 		pressed = event.button_index == MOUSE_BUTTON_LEFT and event.pressed
 	elif event is InputEventScreenTouch:

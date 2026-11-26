@@ -60,7 +60,12 @@ var task_panel: PanelContainer
 var title_label: Label
 var subtitle_label: Label
 
+var pickup_sound := AudioStreamPlayer.new()
+
 func _ready() -> void:
+	pickup_sound.bus = &"Effects"
+	pickup_sound.stream = preload("res://assets/minigames/sounds/basket.wav")
+	add_child(pickup_sound)
 	_build_interface()
 	get_viewport().size_changed.connect(_update_responsive_layout)
 	call_deferred("_update_responsive_layout")
@@ -521,9 +526,13 @@ func _resolve_board() -> void:
 	var matches := _find_matches()
 	while not matches.is_empty():
 		score += matches.size() * 10
+		var played_pickup := false
 		for cell in matches:
 			if int(board[cell.y][cell.x]) == target_kind:
 				target_collected += 1
+				if not played_pickup:
+					pickup_sound.play()
+					played_pickup = true
 		_update_task_display()
 		var changed_cells := {}
 		var vanish_tween := create_tween().set_parallel(true)

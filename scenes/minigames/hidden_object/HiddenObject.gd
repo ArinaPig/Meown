@@ -42,6 +42,10 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout_interface)
 	room_slot.resized.connect(_fit_room)
 	_start_level()
+	var dialogue := "search"
+	if OS.has_feature("aurora_sdk") and GameState.story_step < GameState.StoryStep.GATHER:
+		dialogue = "search_practice"
+	GameState.introduce(self, dialogue)
 
 
 func _start_level() -> void:

@@ -1,5 +1,8 @@
 extends Control
 
+const RESULT_PANEL := preload("res://scenes/minigames/ResultPanel.tscn")
+const UI_THEME := preload("res://scenes/minigames/MinigameTheme.tres")
+
 # Match-3 для Meown — визуальная тема Kitten Cafe.
 # Фишки: PNG-спрайты из res://assets/minigames/match3/.
 # Управление: выберите две соседние фишки.
@@ -29,17 +32,17 @@ const TILE_COLORS: Array[Color] = [
 const CAFE_BG := Color("#FAD2B8")
 const CAFE_PANEL := Color("#FFF0D8")
 const CAFE_BROWN := Color("#65372F")
-const CAFE_MUTED := Color("#A7654F")
+const CAFE_MUTED := Color("#854D3C")
 
 var board: Array = []
 var tile_buttons: Array = []
 var selected_cell := Vector2i(-1, -1)
 var score := 0
 var moves_left := STARTING_MOVES
+var purchases: Array[int] = []
 var target_kind := 2
 var target_collected := 0
 var game_over := false
-var result_overlay: Control
 var busy := false
 var pointer_start_cell := Vector2i(-1, -1)
 var pointer_active := false
@@ -48,11 +51,16 @@ var score_label: Label
 var task_label: Label
 var moves_label: Label
 var hint_label: Label
+var navigation: HBoxContainer
+var nav_center: VBoxContainer
+var footer: VBoxContainer
+var restart_button: Button
 var grid: GridContainer
 var ui_grid: BoxContainer
 var info_column: VBoxContainer
 var board_panel: PanelContainer
 var main_row: BoxContainer
+var margins: MarginContainer
 var left_column: VBoxContainer
 var right_column: VBoxContainer
 var score_panel: PanelContainer
@@ -70,6 +78,16 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_update_responsive_layout)
 	call_deferred("_update_responsive_layout")
 	_new_game()
+	GameState.introduce(self, "shop")
+	if OS.has_feature("editor") and FileAccess.file_exists("res://project.godot"):
+		# Run the shuffle preview after the intro, only from the editable project.
+		_set_busy(true)
+		create_tween().tween_callback(_preview_shuffle)
+
+func _preview_shuffle() -> void:
+	moves_left = 0
+	_update_task_display()
+	await _resolve_board()
 
 func _build_interface() -> void:
 	var background := ColorRect.new()
@@ -78,7 +96,7 @@ func _build_interface() -> void:
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
 
-	var margins := MarginContainer.new()
+	margins = MarginContainer.new()
 	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margins.add_theme_constant_override("margin_left", 12)
 	margins.add_theme_constant_override("margin_right", 12)
@@ -99,12 +117,16 @@ func _build_interface() -> void:
 	ui_grid.add_child(info_column)
 
 	title_label = Label.new()
-	title_label.text = "Магазинчик для вечеринки"
+	title_label.text = "Магазин для вечеринки"
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_label.add_theme_font_size_override("font_size", 30)
 	title_label.add_theme_color_override("font_color", CAFE_BROWN)
+	navigation = HBoxContainer.new()
+	info_column.add_child(navigation)
 	info_column.add_child(title_label)
+	footer = VBoxContainer.new()
+	footer.add_theme_constant_override("separation", 2)
 
 	subtitle_label = Label.new()
 	subtitle_label.text = "Собираем угощения к празднику"
@@ -112,7 +134,7 @@ func _build_interface() -> void:
 	subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	subtitle_label.add_theme_font_size_override("font_size", 18)
 	subtitle_label.add_theme_color_override("font_color", CAFE_MUTED)
-	info_column.add_child(subtitle_label)
+	footer.add_child(subtitle_label)
 
 	score_panel = PanelContainer.new()
 	var score_style := StyleBoxFlat.new()
@@ -121,7 +143,6 @@ func _build_interface() -> void:
 	score_style.set_border_width_all(2)
 	score_style.set_corner_radius_all(12)
 	score_panel.add_theme_stylebox_override("panel", score_style)
-	info_column.add_child(score_panel)
 
 	score_label = Label.new()
 	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -158,10 +179,11 @@ func _build_interface() -> void:
 	hint_label = Label.new()
 	hint_label.text = "Выбери две соседние фишки"
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_label.add_theme_font_size_override("font_size", 15)
 	hint_label.add_theme_color_override("font_color", CAFE_BROWN)
-	info_column.add_child(hint_label)
+	footer.add_child(hint_label)
 
 	board_panel = PanelContainer.new()
 	board_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -175,7 +197,6 @@ func _build_interface() -> void:
 	board_style.content_margin_top = 6
 	board_style.content_margin_bottom = 6
 	board_panel.add_theme_stylebox_override("panel", board_style)
-	ui_grid.add_child(board_panel)
 
 	grid = GridContainer.new()
 	grid.columns = BOARD_SIZE
@@ -189,19 +210,21 @@ func _build_interface() -> void:
 			var tile := Button.new()
 			tile.custom_minimum_size = Vector2(52, 52)
 			tile.expand_icon = true
+			tile.add_theme_stylebox_override("focus", UI_THEME.get_stylebox("focus", "Button"))
+			tile.gui_input.connect(_tile_key_input.bind(Vector2i(x, y)))
 			tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			tile.pivot_offset = tile.custom_minimum_size / 2.0
 			grid.add_child(tile)
 			row_buttons.append(tile)
 		tile_buttons.append(row_buttons)
 
-	var restart := Button.new()
-	restart.text = "Начать заново"
-	restart.custom_minimum_size = Vector2(0, 52)
-	restart.add_theme_font_size_override("font_size", 17)
-	restart.add_theme_color_override("font_color", CAFE_BROWN)
-	_apply_button_style(restart, Color("#F2A5B5"), Color("#F7B8C5"), Color("#E98FA3"))
-	restart.pressed.connect(_new_game)
+	restart_button = Button.new()
+	restart_button.text = "Начать заново"
+	restart_button.custom_minimum_size = Vector2(0, 52)
+	restart_button.add_theme_font_size_override("font_size", 17)
+	restart_button.add_theme_color_override("font_color", CAFE_BROWN)
+	_apply_button_style(restart_button, Color("#F2A5B5"), Color("#F7B8C5"), Color("#E98FA3"))
+	restart_button.pressed.connect(_new_game)
 
 	var map_button := Button.new()
 	map_button.text = "На карту"
@@ -211,23 +234,23 @@ func _build_interface() -> void:
 	_apply_button_style(map_button, Color("#E8C9A9"), Color("#F0D8BF"), Color("#D9B58F"))
 	map_button.pressed.connect(_return_to_map)
 
-	# На планшете: действия слева, игровое поле по центру,
-	# очки и задание справа. На телефоне блоки складываются вертикально.
-	for child in info_column.get_children().slice(2):
-		info_column.remove_child(child)
+	navigation.add_child(map_button)
+	nav_center = VBoxContainer.new()
+	nav_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nav_center.alignment = BoxContainer.ALIGNMENT_CENTER
+	navigation.add_child(nav_center)
+	var sound_slot := GameAudio.SoundButtonSlot.new()
+	sound_slot.custom_minimum_size = GameAudio.BUTTON_SIZE
+	sound_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	navigation.add_child(sound_slot)
+	GameAudio.place_button_at(sound_slot)
 
 	left_column = VBoxContainer.new()
-	left_column.add_theme_constant_override("separation", 12)
 	left_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_column.add_child(hint_label)
-	left_column.add_child(restart)
-	left_column.add_child(map_button)
-
+	left_column.add_child(restart_button)
 	right_column = VBoxContainer.new()
-	right_column.add_theme_constant_override("separation", 12)
 	right_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_column.add_child(score_panel)
-	right_column.add_child(task_panel)
 
 	main_row = BoxContainer.new()
 	main_row.add_theme_constant_override("separation", 20)
@@ -235,16 +258,16 @@ func _build_interface() -> void:
 	main_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ui_grid.add_child(main_row)
 	main_row.add_child(left_column)
-	# board_panel ранее был добавлен прямо в ui_grid.
-	# Переносим его в main_row, чтобы он действительно оказался между колонками.
-	if board_panel.get_parent() == ui_grid:
-		ui_grid.remove_child(board_panel)
 	main_row.add_child(board_panel)
 	main_row.add_child(right_column)
+	ui_grid.add_child(footer)
+	for column in [info_column, left_column, right_column, footer]:
+		column.minimum_size_changed.connect(_fit_board, CONNECT_DEFERRED)
 
 
 func _apply_button_style(button: Button, normal_color: Color, hover_color: Color, pressed_color: Color) -> void:
-	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+	button.theme = UI_THEME
+	for state in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxFlat.new()
 		style.bg_color = normal_color
 		if state == "hover":
@@ -262,29 +285,43 @@ func _apply_button_style(button: Button, normal_color: Color, hover_color: Color
 
 
 func _update_responsive_layout() -> void:
-	if not is_instance_valid(ui_grid) or not is_instance_valid(board_panel):
+	if not is_inside_tree() or not is_instance_valid(ui_grid) or not is_instance_valid(board_panel):
 		return
 
 	var viewport_size := get_viewport_rect().size
 	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
 		return
 
+	var safe := GameState.interface_safe_rect(get_viewport())
 	var landscape_tablet := viewport_size.x > viewport_size.y and viewport_size.x >= 700.0
+	var short_portrait := safe.size.y < 700 and safe.size.y >= safe.size.x
+	var edge := 12 if short_portrait else 24
+	margins.add_theme_constant_override("margin_left", 12 + ceili(safe.position.x))
+	margins.add_theme_constant_override("margin_right", 12 + ceili(viewport_size.x - safe.end.x))
+	var top := ceili(GameAudio.BUTTON_INSET)
+	margins.add_theme_constant_override("margin_top", top + ceili(safe.position.y))
+	margins.add_theme_constant_override("margin_bottom", edge + ceili(viewport_size.y - safe.end.y))
+	var title_parent: Container = nav_center if landscape_tablet else info_column
+	if title_label.get_parent() != title_parent:
+		title_label.reparent(title_parent, false)
+		if not landscape_tablet:
+			info_column.move_child(title_label, 1)
 	var large_portrait_tablet := viewport_size.y >= 1000.0 and viewport_size.x >= 650.0
 
 	ui_grid.vertical = true
 	ui_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ui_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ui_grid.add_theme_constant_override("separation", 12 if landscape_tablet else 18)
+	ui_grid.add_theme_constant_override("separation", 12 if landscape_tablet else 8)
 	info_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info_column.add_theme_constant_override("separation", 5 if landscape_tablet else 9)
+	info_column.add_theme_constant_override("separation", 5)
 
 	# В альбомной ориентации колонки стоят по сторонам от поля.
 	# В портретной ориентации они идут друг под другом, чтобы не сжимать поле.
 	main_row.vertical = not landscape_tablet
+	main_row.move_child(board_panel, 1 if landscape_tablet else 0)
 	main_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_row.size_flags_vertical = Control.SIZE_EXPAND_FILL if landscape_tablet else Control.SIZE_SHRINK_CENTER
-	main_row.add_theme_constant_override("separation", 22 if landscape_tablet else 12)
+	main_row.add_theme_constant_override("separation", 22 if landscape_tablet else 8)
 	left_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_column.custom_minimum_size = Vector2(190.0, 0.0) if landscape_tablet else Vector2.ZERO
@@ -295,19 +332,19 @@ func _update_responsive_layout() -> void:
 	board_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	var scale_factor := clampf(minf(viewport_size.x / 400.0, viewport_size.y / 740.0), 0.9, 1.55)
-	var title_size := 30.0 * scale_factor
+	var title_size := 20.0 if short_portrait else 23.0 * scale_factor
 	var subtitle_size := 18.0 * scale_factor
 	var score_size := 20.0 * scale_factor
 	var task_size := 17.0 * scale_factor
 	var small_size := 15.0 * scale_factor
 	if landscape_tablet:
-		title_size = 36.0
+		title_size = 26.0
 		subtitle_size = 20.0
 		score_size = 22.0
 		task_size = 19.0
 		small_size = 17.0
 	elif large_portrait_tablet:
-		title_size = 42.0
+		title_size = 30.0
 		subtitle_size = 25.0
 		score_size = 27.0
 		task_size = 23.0
@@ -318,35 +355,46 @@ func _update_responsive_layout() -> void:
 	score_label.add_theme_font_size_override("font_size", roundi(score_size))
 	task_label.add_theme_font_size_override("font_size", roundi(task_size))
 	moves_label.add_theme_font_size_override("font_size", roundi(small_size - 1.0))
-	hint_label.add_theme_font_size_override("font_size", roundi(small_size))
-
-	for column in [left_column, right_column]:
-		for child in column.get_children():
-			if child is Button:
-				(child as Button).custom_minimum_size = Vector2(0.0, 54.0 if landscape_tablet else 48.0)
+	var hint_font_size := roundi(small_size)
+	hint_label.add_theme_font_size_override("font_size", hint_font_size)
+	# Reserve room for wrapped hints so changing the message does not move the buttons.
+	var hint_lines := 1 if landscape_tablet else 2
+	var line_height := hint_label.get_theme_font("font").get_height(hint_font_size)
+	hint_label.custom_minimum_size.y = ceili(line_height) * hint_lines \
+		+ hint_label.get_theme_constant("line_spacing") * (hint_lines - 1)
+	restart_button.custom_minimum_size.y = 48
+	var padding := 14 if landscape_tablet else 8
 
 	var score_style := score_panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
 	score_style.content_margin_left = 14
 	score_style.content_margin_right = 14
-	score_style.content_margin_top = 14
-	score_style.content_margin_bottom = 14
+	score_style.content_margin_top = padding
+	score_style.content_margin_bottom = padding
 	score_panel.add_theme_stylebox_override("panel", score_style)
 	var task_style := task_panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
 	task_style.content_margin_left = 14
 	task_style.content_margin_right = 14
-	task_style.content_margin_top = 14
-	task_style.content_margin_bottom = 14
+	task_style.content_margin_top = padding
+	task_style.content_margin_bottom = padding
 	task_panel.add_theme_stylebox_override("panel", task_style)
 
-	var available_board_size: float
-	if landscape_tablet:
-		available_board_size = minf(viewport_size.y - 190.0, viewport_size.x - 500.0)
-	else:
-		var horizontal_margin := 20.0 if viewport_size.x < 420.0 else 36.0
-		var reserved_vertical := 300.0 if viewport_size.y < 1000.0 else 430.0
-		available_board_size = minf(viewport_size.x - horizontal_margin, viewport_size.y - reserved_vertical)
+	_fit_board()
 
-	var tile_size := clampf(floorf((available_board_size - 24.0 - (BOARD_SIZE - 1) * 3.0) / BOARD_SIZE), 30.0, 104.0)
+func _fit_board() -> void:
+	var viewport_size := get_viewport_rect().size
+	var available := viewport_size - Vector2(
+		margins.get_theme_constant("margin_left") + margins.get_theme_constant("margin_right"),
+		margins.get_theme_constant("margin_top") + margins.get_theme_constant("margin_bottom"))
+	available.y -= info_column.get_combined_minimum_size().y + footer.get_combined_minimum_size().y + 2 * ui_grid.get_theme_constant("separation")
+	var gap := main_row.get_theme_constant("separation") * 2
+	if main_row.vertical:
+		available.y -= left_column.get_combined_minimum_size().y + right_column.get_combined_minimum_size().y + gap
+	else:
+		available.x -= left_column.get_combined_minimum_size().x + right_column.get_combined_minimum_size().x + gap
+	var frame := board_panel.get_theme_stylebox("panel").get_minimum_size()
+	var gaps := Vector2(grid.get_theme_constant("h_separation"), grid.get_theme_constant("v_separation")) * (BOARD_SIZE - 1)
+	var inner := available - frame - gaps
+	var tile_size := clampf(floorf(minf(inner.x, inner.y) / BOARD_SIZE), 1, 104)
 	for row in tile_buttons:
 		for tile in row:
 			tile.custom_minimum_size = Vector2.ONE * tile_size
@@ -355,7 +403,8 @@ func _update_responsive_layout() -> void:
 func _new_game() -> void:
 	score = 0
 	moves_left = STARTING_MOVES
-	target_kind = randi() % TILE_TEXTURES.size()
+	target_kind = randi() % GameState.FOOD_TEXTURES.size()
+	purchases.clear()
 	target_collected = 0
 	game_over = false
 	selected_cell = Vector2i(-1, -1)
@@ -382,6 +431,8 @@ func _new_game() -> void:
 	hint_label.text = "Выбери две соседние фишки"
 
 func _input(event: InputEvent) -> void:
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	var pressed := false
 	var released := false
 	var pointer_position := Vector2.ZERO
@@ -434,6 +485,11 @@ func _cell_at_viewport_position(viewport_position: Vector2) -> Vector2i:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
 
+func _tile_key_input(event: InputEvent, cell: Vector2i) -> void:
+	if event is InputEventKey and event.is_action_pressed("ui_accept") and not game_over:
+		_handle_tile_tap(cell)
+		get_viewport().set_input_as_handled()
+
 func _handle_tile_tap(cell: Vector2i) -> void:
 	if busy:
 		return
@@ -453,7 +509,7 @@ func _handle_tile_tap(cell: Vector2i) -> void:
 func _try_swap(first: Vector2i, second: Vector2i) -> void:
 	if busy or game_over:
 		return
-	busy = true
+	_set_busy(true)
 	hint_label.text = "Меняем фишки..."
 	var first_tile: Button = tile_buttons[first.y][first.x]
 	var second_tile: Button = tile_buttons[second.y][second.x]
@@ -483,7 +539,7 @@ func _try_swap(first: Vector2i, second: Vector2i) -> void:
 		restore_tween.tween_property(second_tile, "scale", Vector2.ONE, 0.12)
 		await restore_tween.finished
 		hint_label.text = "Совпадений нет — попробуй другой ход"
-		busy = false
+		_set_busy(false)
 		return
 
 	moves_left -= 1
@@ -526,13 +582,16 @@ func _resolve_board() -> void:
 	var matches := _find_matches()
 	while not matches.is_empty():
 		score += matches.size() * 10
-		var played_pickup := false
+		var flew := false
 		for cell in matches:
-			if int(board[cell.y][cell.x]) == target_kind:
+			var kind := int(board[cell.y][cell.x])
+			if kind < GameState.FOOD_TEXTURES.size():
+				purchases.append(kind)
+			if kind == target_kind:
 				target_collected += 1
-				if not played_pickup:
-					pickup_sound.play()
-					played_pickup = true
+				if not flew:
+					flew = true
+					_fly_to_order(tile_buttons[cell.y][cell.x])
 		_update_task_display()
 		var changed_cells := {}
 		var vanish_tween := create_tween().set_parallel(true)
@@ -569,16 +628,31 @@ func _resolve_board() -> void:
 	_update_score()
 	_update_task_display()
 	if target_collected >= TASK_AMOUNT:
-		_finish_game(true)
+		_finish_game()
 		return
-	if moves_left <= 0:
-		_finish_game(false)
-		return
-	if not _has_possible_move():
-		_shuffle_board()
+	if moves_left <= 0 or not _has_possible_move():
+		await _animate_shuffle()
+	else:
+		hint_label.text = "Отлично! Продолжай собирать угощения!"
 
-	hint_label.text = "Отлично! Продолжай собирать угощения!"
-	busy = false
+	_set_busy(false)
+
+func _set_busy(value: bool) -> void:
+	busy = value
+	restart_button.disabled = value
+
+func _fly_to_order(tile: Button) -> void:
+	var treat := Sprite2D.new()
+	treat.texture = TILE_TEXTURES[target_kind]
+	treat.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	treat.scale = Vector2.ONE * 0.5
+	treat.z_index = 15
+	add_child(treat)
+	treat.global_position = tile.get_global_rect().get_center()
+	pickup_sound.play()
+	var flight := create_tween()
+	flight.tween_property(treat, "global_position", task_label.get_global_rect().get_center(), 0.32).set_trans(Tween.TRANS_SINE)
+	flight.tween_callback(treat.queue_free)
 
 func _apply_gravity() -> void:
 	for x in range(BOARD_SIZE):
@@ -611,6 +685,42 @@ func _has_possible_move() -> bool:
 				if creates_match:
 					return true
 	return false
+
+func _animate_shuffle() -> void:
+	var banner := CenterContainer.new()
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board_panel.add_child(banner)
+	var card := PanelContainer.new()
+	card.theme = UI_THEME
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(card)
+	var message := Label.new()
+	message.text = "Ходов нет!"
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.add_theme_font_size_override("font_size", 22)
+	card.add_child(message)
+
+	var shuffle := create_tween()
+	shuffle.tween_interval(0.85)
+	shuffle.tween_callback(func(): message.text = "Перемешиваем…")
+	for y in range(BOARD_SIZE):
+		for tile: Button in tile_buttons[y]:
+			shuffle.parallel().tween_property(tile, "scale", Vector2.ONE * 0.25, 0.19).set_delay(y * 0.025)
+			shuffle.parallel().tween_property(tile, "modulate:a", 0.0, 0.19).set_delay(y * 0.025)
+	await shuffle.finished
+
+	_shuffle_board()
+	if moves_left <= 0:
+		moves_left = STARTING_MOVES
+		_update_task_display()
+	banner.hide()
+	banner.queue_free()
+	var reveal := create_tween().set_parallel()
+	for y in range(BOARD_SIZE):
+		for tile: Button in tile_buttons[y]:
+			reveal.tween_property(tile, "scale", Vector2.ONE, 0.24).set_delay((BOARD_SIZE - 1 - y) * 0.025)
+			reveal.tween_property(tile, "modulate:a", 1.0, 0.20).set_delay((BOARD_SIZE - 1 - y) * 0.025)
+	await reveal.finished
 
 func _shuffle_board() -> void:
 	# Сначала пробуем сохранить набор фишек, меняя только их расположение.
@@ -681,7 +791,6 @@ func _refresh_tile(cell: Vector2i) -> void:
 	tile.add_theme_stylebox_override("normal", style)
 	tile.add_theme_stylebox_override("hover", style)
 	tile.add_theme_stylebox_override("pressed", style)
-	tile.add_theme_stylebox_override("focus", style)
 
 func _refresh_board() -> void:
 	for y in range(BOARD_SIZE):
@@ -703,92 +812,17 @@ func _update_task_display() -> void:
 	task_label.text = "Для вечеринки: %d %s — %d / %d" % [TASK_AMOUNT, TILE_NAMES[target_kind], target_collected, TASK_AMOUNT]
 	moves_label.text = "Осталось ходов: %d" % moves_left
 
-func _finish_game(won: bool) -> void:
+func _finish_game() -> void:
 	if game_over:
 		return
 	game_over = true
-	busy = true
-	if won and GameState.story_step == GameState.StoryStep.SHOP:
-		GameState.complete_shop()
+	_set_busy(true)
+	GameState.complete_shop(purchases)
 
-	result_overlay = Control.new()
-	result_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	result_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(result_overlay)
-
-	var shade := ColorRect.new()
-	shade.color = Color(0.22, 0.12, 0.10, 0.72)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_STOP
-	result_overlay.add_child(shade)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	result_overlay.add_child(center)
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(330, 0)
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = CAFE_PANEL
-	panel_style.border_color = CAFE_BROWN
-	panel_style.set_border_width_all(3)
-	panel_style.set_corner_radius_all(18)
-	panel_style.content_margin_left = 18
-	panel_style.content_margin_right = 18
-	panel_style.content_margin_top = 20
-	panel_style.content_margin_bottom = 20
-	panel.add_theme_stylebox_override("panel", panel_style)
-	center.add_child(panel)
-
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
-	panel.add_child(content)
-
-	var result_title := Label.new()
-	result_title.text = "Продукты собраны!" if won else "Не всё удалось собрать..."
-	result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	result_title.add_theme_font_size_override("font_size", 24)
-	result_title.add_theme_color_override("font_color", CAFE_BROWN)
-	content.add_child(result_title)
-
-	var result_text := Label.new()
-	if won:
-		result_text.text = "Ура! Угощения для вечеринки готовы!\nСобрано: %d из %d" % [target_collected, TASK_AMOUNT]
-	else:
-		result_text.text = "Для вечеринки пока не хватает продуктов.\nСобрано: %d из %d" % [target_collected, TASK_AMOUNT]
-	result_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	result_text.add_theme_font_size_override("font_size", 16)
-	result_text.add_theme_color_override("font_color", CAFE_MUTED)
-	content.add_child(result_text)
-
-	var next_button := Button.new()
-	next_button.custom_minimum_size = Vector2(0, 48)
-	if won:
-		next_button.text = "Продолжить"
-		next_button.pressed.connect(_continue_to_next_level)
-	else:
-		next_button.text = "Попробовать ещё"
-		next_button.pressed.connect(_restart_from_result)
-	content.add_child(next_button)
-
-	var map_button := Button.new()
-	map_button.text = "На карту"
-	map_button.custom_minimum_size = Vector2(0, 44)
-	map_button.pressed.connect(_return_to_map)
-	content.add_child(map_button)
-
-func _continue_to_next_level() -> void:
-	# Следующий этап истории после магазина — поиск предметов в домике.
-	if not GameState.start_minigame("search"):
-		push_error("Не удалось открыть следующий уровень: сцена поиска предметов недоступна.")
-
-
-func _restart_from_result() -> void:
-	if is_instance_valid(result_overlay):
-		result_overlay.queue_free()
-	result_overlay = null
-	busy = false
-	_new_game()
+	var panel = RESULT_PANEL.instantiate()
+	add_child(panel)
+	var summary := "Угощения для вечеринки: %d из %d" % [target_collected, TASK_AMOUNT]
+	panel.present_victory("Продукты собраны!", summary)
 
 func _return_to_map() -> void:
 	GameState.return_to_map()

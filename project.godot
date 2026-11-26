@@ -19,7 +19,7 @@ config/custom_user_dir_name.aurora_sdk="ru.arinapig/meown"
 
 [autoload]
 
-GameState="*uid://xtp6g3jnwvrr"
+GameState="*res://autoload/GameState.gd"
 GameAudio="*res://autoload/GameAudio.gd"
 
 [display]

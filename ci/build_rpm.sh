@@ -1,66 +1,103 @@
 #!/bin/sh
-# Godot -> RPM for Aurora OS, based on the GitVerse reference template.
+# Export an Aurora SDK PCK and package it with the matching Godot runtime.
 set -eu
-GODOT_RELEASE_URL="https://github.com/savegame/godot/releases/download/4.4.1-auroraos-4"
-GODOT_EDITOR_FILE="Godot.linuxbsd.editor.x86_64"
-PCK_PRESET_NAME="Linux"
-SPEC_FILE="rpm/ru.arinapig.meown.spec"
-CACHE_DIR="${CACHE_DIR:-/tmp/godot-aurora-cache}"
-if [ "$#" -gt 0 ]; then VERSION="$1"
-elif [ -s .version ]; then VERSION="$(cat .version)"
-else VERSION="0.1.0"
-fi
-if [ "$#" -gt 0 ]; then shift; fi
-ARCHITECTURES="${*:-aarch64 armv7hl}"
+cd "$(dirname "$0")/.."
+ROOT="$(pwd)"
+RELEASE_URL="https://github.com/savegame/godot/releases/download/4.7.2-auroraos1"
+GODOT_EDITOR_FILE="Godot_v4.7.2-auroraos1_linux.x86_64"
+PATCHELF_ARCHIVE="patchelf-0.18.0-x86_64.tar.gz"
+CACHE_DIR="${CACHE_DIR:-$ROOT/build/aurora-sdk-tools}"
 mkdir -p "$CACHE_DIR" build out
-
-# The reference Aurora build currently ships Godot 4.4.1. Meown is Godot 4.7.x.
-# Stop instead of silently trying to export a newer project with an older editor.
-if grep -q 'config/features=PackedStringArray("4.7"' project.godot; then
-    echo "ERROR: Meown targets Godot 4.7.x, while this Aurora template uses Godot 4.4.1." >&2
-    echo "Resolve the Aurora-supported engine version before enabling RPM builds." >&2
-    exit 2
+CACHE_DIR="$(cd "$CACHE_DIR" && pwd)"
+SPEC_FILE="rpm/ru.arinapig.meown.spec"
+if [ -s .version ]; then
+    VERSION="$(cat .version)"
+else
+    VERSION="$(sed -n 's/^Version: *//p' "$SPEC_FILE")"
 fi
+VERSION="${1:-$VERSION}"
+if [ "$#" -gt 0 ]; then shift; fi
+if [ "$#" -eq 0 ]; then set -- aarch64 armv7hl; fi
+
+case "$VERSION" in
+    ''|*[!0-9.]*) echo "Invalid RPM version: $VERSION" >&2; exit 1 ;;
+esac
+X86_64_TEMPLATE="${AURORA_X86_64_TEMPLATE:-$CACHE_DIR/auroraos_release.x86_64}"
+for architecture in "$@"; do
+    case "$architecture" in
+        x86_64)
+            if [ ! -x "$X86_64_TEMPLATE" ]; then
+                echo "Set AURORA_X86_64_TEMPLATE to an executable Godot 4.7.2 AuroraOS x86_64 template." >&2
+                exit 1
+            fi
+            X86_64_TEMPLATE="$(realpath "$X86_64_TEMPLATE")"
+            ;;
+        aarch64|armv7hl) ;;
+        *) echo "Unsupported architecture: $architecture" >&2; exit 1 ;;
+    esac
+done
+SIGN_KEY="${SIGN_KEY:-$ROOT/certs/regular_key.pem}"
+SIGN_CERT="${SIGN_CERT:-$ROOT/certs/regular_cert.pem}"
+if [ ! -s "$SIGN_KEY" ] || [ ! -s "$SIGN_CERT" ]; then
+    echo "Set SIGN_KEY and SIGN_CERT to the Aurora SDK regular key and certificate." >&2
+    exit 1
+fi
+SIGN_KEY="$(realpath "$SIGN_KEY")"
+SIGN_CERT="$(realpath "$SIGN_CERT")"
+
+STAGE="$(mktemp -d "$ROOT/build/aurora-rpm.XXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$STAGE/build" "$STAGE/rpm"
+cp -R icons "$STAGE/icons"
+cp rpm/ru.arinapig.meown.desktop "$STAGE/rpm/"
+sed "s/^Version:.*/Version: $VERSION/" "$SPEC_FILE" > "$STAGE/$SPEC_FILE"
 
 download_if_missing() {
-    file_name="$1"
-    if [ ! -s "${CACHE_DIR}/${file_name}" ]; then
-        curl -fSL --retry 3 -o "${CACHE_DIR}/${file_name}" "${GODOT_RELEASE_URL}/${file_name}"
+    url="$1"
+    file="$CACHE_DIR/${url##*/}"
+    if [ ! -s "$file" ]; then
+        curl -fSL --retry 3 -o "$STAGE/download" "$url"
+        mv "$STAGE/download" "$file"
     fi
 }
-echo ">> Package version: ${VERSION}; architectures: ${ARCHITECTURES}"
-sed -i "s/^Version:.*/Version: ${VERSION}/" "$SPEC_FILE"
-download_if_missing "$GODOT_EDITOR_FILE"
-chmod +x "${CACHE_DIR}/${GODOT_EDITOR_FILE}"
-"${CACHE_DIR}/${GODOT_EDITOR_FILE}" --headless --editor --path . --quit
-"${CACHE_DIR}/${GODOT_EDITOR_FILE}" --headless --path . --export-pack "$PCK_PRESET_NAME" build/game.pck
-test -s build/game.pck
 
-PATCHELF_ARCHIVE="patchelf-0.18.0-x86_64.tar.gz"
-if [ ! -s "${CACHE_DIR}/${PATCHELF_ARCHIVE}" ]; then
-    curl -fSL --retry 3 -o "${CACHE_DIR}/${PATCHELF_ARCHIVE}" "https://github.com/NixOS/patchelf/releases/download/0.18.0/${PATCHELF_ARCHIVE}"
+if [ -n "${AURORA_PCK:-}" ]; then
+    cp "$AURORA_PCK" "$STAGE/build/game.pck"
+else
+    download_if_missing "$RELEASE_URL/$GODOT_EDITOR_FILE"
+    chmod +x "$CACHE_DIR/$GODOT_EDITOR_FILE"
+    "$CACHE_DIR/$GODOT_EDITOR_FILE" --headless --editor --path "$ROOT" --import
+    "$CACHE_DIR/$GODOT_EDITOR_FILE" --headless --path "$ROOT" --export-pack "Aurora SDK" "$STAGE/build/game.pck"
 fi
-tar -xzf "${CACHE_DIR}/${PATCHELF_ARCHIVE}" -C build ./bin/patchelf
-mv build/bin/patchelf build/patchelf
-chmod +x build/patchelf
+test -s "$STAGE/build/game.pck"
 
-SIGN_KEY="certs/regular_key.pem"
-SIGN_CERT="certs/regular_cert.pem"
-test -s "$SIGN_KEY"
-test -s "$SIGN_CERT"
-for architecture in $ARCHITECTURES; do
+if [ ! -x "$CACHE_DIR/patchelf" ]; then
+    download_if_missing "https://github.com/NixOS/patchelf/releases/download/0.18.0/$PATCHELF_ARCHIVE"
+    tar -xzf "$CACHE_DIR/$PATCHELF_ARCHIVE" -C "$STAGE" ./bin/patchelf
+    mv "$STAGE/bin/patchelf" "$CACHE_DIR/patchelf"
+fi
+cp "$CACHE_DIR/patchelf" "$STAGE/build/patchelf"
+
+cd "$STAGE"
+for architecture in "$@"; do
     case "$architecture" in
-        aarch64) template_file="godot.auroraos.template_release.arm64" ;;
-        armv7hl) template_file="godot.auroraos.template_release.arm32" ;;
-        *) echo "ERROR: unsupported architecture: $architecture" >&2; exit 1 ;;
+        x86_64)
+            template="$X86_64_TEMPLATE"
+            ;;
+        aarch64)
+            download_if_missing "$RELEASE_URL/auroraos_release.arm64"
+            template="$CACHE_DIR/auroraos_release.arm64"
+            ;;
+        armv7hl)
+            download_if_missing "$RELEASE_URL/auroraos_release.arm32"
+            template="$CACHE_DIR/auroraos_release.arm32"
+            ;;
     esac
-    download_if_missing "$template_file"
-    cp "${CACHE_DIR}/${template_file}" build/godot-template
-    rm -rf RPMS
-    apptool build -s "$SPEC_FILE" "--${architecture}" --nosign
-    set -- RPMS/*.rpm
-    [ -s "$1" ] || { echo "ERROR: apptool did not produce RPM for $architecture" >&2; exit 1; }
-    echo "" | apptool sign --key "$SIGN_KEY" --cert "$SIGN_CERT" "$@"
-    cp "$@" out/
+    cp "$template" build/godot-template
+    apptool build -s "$SPEC_FILE" "--$architecture" --nosign --novalidate
+    package="RPMS/ru.arinapig.meown-$VERSION-1.$architecture.rpm"
+    test -s "$package"
+    apptool sign --key "$SIGN_KEY" --cert "$SIGN_CERT" "$package"
+    rpm-validator --profile regular "$package"
+    cp "$package" "$ROOT/out/"
 done
-ls -l out/

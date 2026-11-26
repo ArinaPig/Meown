@@ -2,7 +2,7 @@
 %define __provides_exclude_from ^%{_datadir}/%{name}/lib/.*\\.so.*$
 Name: ru.arinapig.meown
 Summary: Meown - pixel-art cat adventure
-Version: 0.1.0
+Version: 0.1.3
 Release: 1
 License: Proprietary
 %global debug_package %{nil}
@@ -22,9 +22,13 @@ install -m 0644 -D "${PROJECT_DIR}/rpm/%{name}.desktop" "%{buildroot}%{_datadir}
 install -m 0755 -D "${PROJECT_DIR}/build/godot-template" "%{buildroot}%{_bindir}/%{name}"
 "${PROJECT_DIR}/build/patchelf" --force-rpath --set-rpath "%{_datadir}/%{name}/lib" "%{buildroot}%{_bindir}/%{name}"
 SYSROOT=""
+%ifarch x86_64
+SYSROOT="/"
+%else
 for candidate in /opt/cross/%{_target_platform}/sys-root /opt/cross/%{_target_cpu}-*/sys-root; do
     if [ -d "${candidate}" ]; then SYSROOT="${candidate}"; break; fi
 done
+%endif
 mkdir -p "%{buildroot}%{_datadir}/%{name}/lib"
 for library in libfreetype libxkbcommon; do
     if [ -n "${SYSROOT}" ]; then

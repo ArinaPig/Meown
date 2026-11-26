@@ -1,5 +1,7 @@
 extends Node2D
 
+const RESULT_PANEL := preload("res://scenes/minigames/ResultPanel.tscn")
+
 const LOW_TIME_COLOR := Color("#9C383F")
 const SEARCH_LEVELS := preload("res://scenes/minigames/hidden_object/SearchLevels.gd")
 const SEARCH_TARGET := preload("res://scenes/minigames/hidden_object/SearchTarget.tscn")
@@ -14,17 +16,15 @@ const MIN_TOUCH_SIZE := 44.0
 @onready var targets: Node2D = $Room/Targets
 @onready var interface: VBoxContainer = $UI/Interface
 @onready var room_slot: Control = $UI/Interface/RoomSlot
-@onready var map_button: Button = $UI/Interface/Header/MapButton
+@onready var navigation: HBoxContainer = $UI/Interface/Navigation
+@onready var sound_slot: GameAudio.SoundButtonSlot = $UI/Interface/Navigation/SoundSlot
+@onready var map_button: Button = $UI/Interface/Navigation/MapButton
 @onready var level_name: Label = $UI/Interface/Header/LevelName
 @onready var clock: Label = $UI/Interface/Header/Clock
+@onready var clock_spacer: Control = $UI/Interface/Header/ClockSpacer
 @onready var icons: HBoxContainer = $UI/Interface/BottomPanel/Icons
 @onready var timer: Timer = $LevelTimer
-@onready var result: ColorRect = $UI/Result
-@onready var result_title: Label = $UI/Result/Center/Panel/Content/Title
-@onready var result_summary: Label = $UI/Result/Center/Panel/Content/Summary
-@onready var next_button: Button = $UI/Result/Center/Panel/Content/Next
-@onready var retry_button: Button = $UI/Result/Center/Panel/Content/Retry
-@onready var result_map_button: Button = $UI/Result/Center/Panel/Content/MapButton
+var result: Control
 
 var _level_index := 0
 var _use_landscape := false
@@ -33,11 +33,15 @@ var _finished := false
 var _shown_seconds := -1
 
 
+var pickup_sound := AudioStreamPlayer.new()
+
 func _ready() -> void:
+	pickup_sound.bus = &"Effects"
+	pickup_sound.stream = preload("res://assets/minigames/sounds/found.wav")
+	add_child(pickup_sound)
+	sound_slot.custom_minimum_size = GameAudio.BUTTON_SIZE
+	GameAudio.place_button_at(sound_slot)
 	map_button.pressed.connect(GameState.return_to_map)
-	result_map_button.pressed.connect(GameState.return_to_map)
-	next_button.pressed.connect(_next_level)
-	retry_button.pressed.connect(_retry)
 	timer.timeout.connect(_finish.bind(false))
 	get_viewport().size_changed.connect(_layout_interface)
 	room_slot.resized.connect(_fit_room)
@@ -49,7 +53,9 @@ func _start_level() -> void:
 	_found_count = 0
 	_shown_seconds = -1
 	map_button.disabled = false
-	result.hide()
+	if is_instance_valid(result):
+		result.queue_free()
+		result = null
 	clock.remove_theme_color_override("font_color")
 
 	for container in [targets, icons]:
@@ -108,6 +114,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		return
 
+	if GameAudio.sound_button.get_global_rect().has_point(event.position):
+		return
+
 	for target in targets.get_children():
 		if target.try_find_at(event.position):
 			get_viewport().set_input_as_handled()
@@ -119,33 +128,32 @@ func _layout_interface() -> void:
 	var level: Dictionary = SEARCH_LEVELS.LEVELS[_level_index]
 	_use_landscape = viewport_size.x > viewport_size.y and level.has("landscape")
 	background.texture = level["landscape"] if _use_landscape else level["portrait"]
-	var half_width := viewport_size.x * 0.46
+	var safe := GameState.interface_safe_rect(get_viewport())
+	var half_width := safe.size.x * 0.46
 	if viewport_size.x > viewport_size.y and not _use_landscape:
 		half_width = minf(half_width, 460.0)
-	interface.offset_left = -half_width
-	interface.offset_right = half_width
-	_size_hud(_display_scale())
+	var center_offset := safe.get_center().x - viewport_size.x * 0.5
+	interface.offset_left = center_offset - half_width
+	interface.offset_right = center_offset + half_width
+	interface.offset_top = safe.position.y + GameAudio.BUTTON_INSET
+	var portrait := viewport_size.y >= viewport_size.x
+	navigation.move_child(sound_slot if portrait else map_button, 0)
+	navigation.move_child(map_button if portrait else sound_slot, 2)
+	interface.offset_bottom = safe.end.y - viewport_size.y - 16
+	_size_hud(safe.size)
 	_fit_room.call_deferred()
 
 
-func _size_hud(display_scale: float) -> void:
-	var ui_scale := clampf(display_scale, 0.44, 0.65) / display_scale
-	for button in [map_button, result_map_button, next_button, retry_button]:
-		button.custom_minimum_size.y = 112.0 * ui_scale
-		button.add_theme_font_size_override("font_size", roundi(30.0 * ui_scale))
-	map_button.custom_minimum_size.x = 136.0 * ui_scale
-	map_button.add_theme_font_size_override("font_size", roundi(26.0 * ui_scale))
-	clock.custom_minimum_size.x = 100.0 * ui_scale
-	level_name.add_theme_font_size_override("font_size", roundi(30.0 * ui_scale))
-	clock.add_theme_font_size_override("font_size", roundi(32.0 * ui_scale))
-	result_title.add_theme_font_size_override("font_size", roundi(32.0 * ui_scale))
-	result_summary.add_theme_font_size_override("font_size", roundi(30.0 * ui_scale))
+func _size_hud(available: Vector2) -> void:
+	var ui_scale := clampf(minf(available.x, available.y) / 480.0, 0.9, 1.25)
+	map_button.custom_minimum_size = Vector2(108.0 * ui_scale, GameAudio.BUTTON_SIZE.y)
+	map_button.add_theme_font_size_override("font_size", roundi(20.0 * ui_scale))
+	clock.custom_minimum_size.x = 76 * ui_scale
+	clock_spacer.custom_minimum_size.x = clock.custom_minimum_size.x
+	level_name.add_theme_font_size_override("font_size", roundi(22.0 * ui_scale))
+	clock.add_theme_font_size_override("font_size", roundi(22.0 * ui_scale))
 	for icon in icons.get_children():
-		icon.custom_minimum_size.y = 104.0 * ui_scale
-
-
-func _display_scale() -> float:
-	return maxf(0.01, float(get_window().size.x) / maxf(1.0, get_viewport_rect().size.x))
+		icon.custom_minimum_size.y = 78.0 * ui_scale
 
 
 func _fit_room() -> void:
@@ -157,7 +165,7 @@ func _fit_room() -> void:
 	room.scale = Vector2.ONE * room_scale
 	room.position = slot.get_center() - image_size * room_scale * 0.5
 
-	var min_hitbox := MIN_TOUCH_SIZE / (room_scale * _display_scale())
+	var min_hitbox := MIN_TOUCH_SIZE / room_scale
 	var level: Dictionary = SEARCH_LEVELS.LEVELS[_level_index]
 	var items: Array = level["items"]
 	var pixel_step: float = level.get("pixel_step", 0.0)
@@ -197,7 +205,12 @@ func _update_clock() -> void:
 func _on_item_found(icon: TextureRect) -> void:
 	if _finished or timer.time_left <= 0.0:
 		return
+	pickup_sound.play()
 	icon.modulate = Color.WHITE
+	icon.pivot_offset = icon.size / 2
+	var bounce := icon.create_tween()
+	bounce.tween_property(icon, "scale", Vector2.ONE * 1.18, 0.10)
+	bounce.tween_property(icon, "scale", Vector2.ONE, 0.15)
 	_found_count += 1
 	if _found_count == icons.get_child_count():
 		_finish(true)
@@ -218,20 +231,16 @@ func _finish(won: bool) -> void:
 	var has_next_level := _level_index + 1 < SEARCH_LEVELS.LEVELS.size()
 	if won and not has_next_level:
 		GameState.complete_search()
-	if not won:
-		result_title.text = "Время вышло!"
-	elif has_next_level:
-		result_title.text = "Все предметы найдены!"
+	var panel = RESULT_PANEL.instantiate()
+	result = panel
+	$UI.add_child(panel)
+	var summary := "Найдено предметов: %d из %d" % [_found_count, icons.get_child_count()]
+	if won and not has_next_level:
+		panel.present_victory("Все комнаты пройдены!", summary)
+	elif won:
+		panel.present("Все предметы найдены!", summary, _retry, _next_level, "Следующая комната")
 	else:
-		result_title.text = "Все комнаты пройдены!"
-	result_summary.text = "Найдено: %d из %d" % [_found_count, icons.get_child_count()]
-	next_button.visible = won and has_next_level
-	result.show()
-	if next_button.visible:
-		next_button.grab_focus()
-	else:
-		retry_button.grab_focus()
-
+		panel.present("Время вышло!", summary, _retry)
 
 func _next_level() -> void:
 	_level_index += 1

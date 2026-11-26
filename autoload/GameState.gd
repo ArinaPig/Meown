@@ -20,6 +20,23 @@ var high_scores: Dictionary = {"match3": 0, "catio": 0}
 func _ready() -> void:
 	load_game()
 
+func interface_safe_rect(viewport: Viewport) -> Rect2:
+	var bounds := viewport.get_visible_rect()
+	var safe := bounds
+	if viewport is Window and (OS.has_feature("mobile") or OS.has_feature("auroraos")):
+		var screen_area := Rect2(DisplayServer.get_display_safe_area())
+		var local_area := viewport.get_screen_transform().affine_inverse() * screen_area
+		var visible_area := bounds.intersection(local_area)
+		if visible_area.has_area():
+			safe = visible_area
+
+	# Некоторые телефоны рисуют системную капсулу поверх полноэкранной игры.
+	if bounds.size.y >= bounds.size.x * 1.85:
+		var reserved := minf(54.0, ceilf(bounds.size.x * 0.105))
+		var extra := maxf(0.0, bounds.position.y + reserved - safe.position.y)
+		safe = safe.grow_side(SIDE_TOP, -extra)
+	return safe
+
 func is_unlocked(game_key: String) -> bool:
 	if TEST_MODE:
 		return true

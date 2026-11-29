@@ -16,6 +16,18 @@ var search_scene_path := "res://scenes/minigames/hidden_object/HiddenObject.tscn
 
 var story_step: int = StoryStep.SHOP
 var high_scores: Dictionary = {"match3": 0, "catio": 0}
+var seen_dialogues: Array = []
+
+func introduce(scene: Node, key: String) -> void:
+	if key in seen_dialogues:
+		return
+	var dialogue := preload("res://scenes/StoryDialogue.gd").new()
+	scene.add_child(dialogue)
+	dialogue.acknowledged.connect(func():
+		seen_dialogues.append(key)
+		save_game()
+	)
+	dialogue.play(key)
 
 func _ready() -> void:
 	load_game()
@@ -81,6 +93,7 @@ func return_to_map() -> void:
 func save_game() -> void:
 	var data := {
 		"story_step": story_step,
+		"seen_dialogues": seen_dialogues,
 		"high_scores": high_scores
 	}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -97,6 +110,9 @@ func load_game() -> void:
 	if not parsed is Dictionary:
 		return
 	story_step = clampi(int(parsed.get("story_step", StoryStep.SHOP)), StoryStep.SHOP, StoryStep.FINISHED)
+	var saved_dialogues: Variant = parsed.get("seen_dialogues", [])
+	if saved_dialogues is Array:
+		seen_dialogues = saved_dialogues
 	var saved_scores: Variant = parsed.get("high_scores", {})
 	if saved_scores is Dictionary:
 		high_scores = saved_scores

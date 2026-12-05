@@ -1,5 +1,7 @@
 extends Control
 
+const MURCHIK := preload("res://scenes/Murchik.gd")
+
 const MAP_ASSET_LAYER_SCRIPT := preload("res://scenes/map/MapAssetLayer.gd")
 
 const CAFE_BG := Color("#FAD2B8")
@@ -9,15 +11,19 @@ const CAFE_PINK := Color("#F2A5B5")
 const CAFE_SAGE := Color("#BDD2AA")
 const CAFE_BLUE := Color("#A9C8E3")
 const CAFE_YELLOW := Color("#F6CF79")
+const LOCATION_LAYERS := {"shop": "shop_building", "search": "home_building", "catio": "party_picnic"}
 
+var arrivals: Array[Sprite2D] = []
+var map_cat := preload("res://scenes/map/MapCat.gd").new()
+var picnic := Node2D.new()
 var map_asset_layer: MAP_ASSET_LAYER_SCRIPT
 var status_label: Label
 var shop_button: Button
 var home_button: Button
 var party_button: Button
+var location_icon_buttons: Dictionary[String, Button] = {}
 var transition_overlay: ColorRect
 var _transitioning: bool = false
-var _animation_time: float = 0.0
 var _map_scale: float = 1.0
 var _map_origin: Vector2 = Vector2.ZERO
 const PORTRAIT_DESIGN_SIZE := MAP_ASSET_LAYER_SCRIPT.PORTRAIT_CANVAS
@@ -25,12 +31,6 @@ const LANDSCAPE_DESIGN_SIZE := MAP_ASSET_LAYER_SCRIPT.LANDSCAPE_CANVAS
 const MEADOW := Color("#A5BD84")
 var _map_landscape := false
 var _map_design_size := PORTRAIT_DESIGN_SIZE
-var _touch_button: Button
-var _touch_index := -1
-
-func _process(delta: float) -> void:
-	_animation_time += delta
-	queue_redraw()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -44,11 +44,85 @@ func _ready() -> void:
 	map_asset_layer = MAP_ASSET_LAYER_SCRIPT.new()
 	map_asset_layer.name = "MapAssetLayer"
 	add_child(map_asset_layer)
+	map_cat.road_position = map_cat.STOPS[GameState.map_location]
+	add_child(map_cat)
+	add_child(picnic)
+	picnic.z_index = 4
+	picnic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_decorate_picnic()
 	_build_interface()
 	_create_transition_overlay()
 	get_viewport().size_changed.connect(_update_responsive_layout)
 	_update_responsive_layout()
+	if not arrivals.is_empty():
+		var arrival := GameState.picnic_arrival
+		GameState.picnic_arrival = ""
+		await _reveal_arrivals(arrival)
+	GameState.introduce(self, "ending" if GameState.story_step == GameState.StoryStep.FINISHED else "intro")
 	queue_redraw()
+
+func _picnic_sprite(texture: Texture2D, at: Vector2, width: float, category: String) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.texture = texture
+	sprite.position = at
+	sprite.scale = Vector2.ONE * width / texture.get_width()
+	picnic.add_child(sprite)
+	if GameState.picnic_arrival == category:
+		arrivals.append(sprite)
+		sprite.modulate.a = 0.0
+	return sprite
+
+func _decorate_picnic() -> void:
+	if GameState.story_step >= GameState.StoryStep.GATHER:
+		var served: Array[int] = []
+		for kind in GameState.groceries:
+			if kind not in served:
+				served.append(kind)
+		if served.is_empty():
+			served.append(0)
+		for i in mini(4, served.size()):
+			_picnic_sprite(GameState.FOOD_TEXTURES[served[i]], Vector2((i - 1.5) * 14, 3), 18, "food")
+	if GameState.story_step >= GameState.StoryStep.PARTY:
+		_picnic_sprite(preload("res://assets/minigames/hidden_object/living_room/targets/garland.png"), Vector2(0,-38), 78, "decor")
+		_picnic_sprite(preload("res://assets/minigames/hidden_object/living_room/targets/heart_balloon.png"), Vector2(46,-24), 22, "decor")
+	if GameState.story_step == GameState.StoryStep.FINISHED:
+		for i in 4:
+			var guest := _picnic_sprite(MURCHIK.pose(MURCHIK.HAPPY), Vector2(-40+i*26,24), 25, "guests")
+			guest.self_modulate = [Color.WHITE, CAFE_PINK, CAFE_BLUE, CAFE_YELLOW][i]
+
+func _reveal_arrivals(category: String) -> void:
+	_set_location_buttons_disabled(true)
+	var shade := ColorRect.new()
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.color = Color(0.18, 0.10, 0.12, 0.35)
+	shade.z_index = picnic.z_index - 1
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.modulate.a = 0.0
+	var reveal := create_tween()
+	reveal.tween_property(shade, "modulate:a", 1.0, 0.25)
+	status_label.text = {"food": "На столе появились угощения!", "decor": "На поляне появились украшения!", "guests": "На праздник пришли гости!"}[category]
+	for i in arrivals.size():
+		var sprite := arrivals[i]
+		var destination := sprite.position
+		var resting_scale := sprite.scale
+		var offset := Vector2(0, -48)
+		if category == "guests":
+			offset = Vector2(-70 if i % 2 == 0 else 70, -12)
+		elif category == "decor":
+			offset = Vector2(0, 44 if i == 1 else -44)
+		sprite.position += offset
+		sprite.scale *= 1.8
+		var delay := 0.15 + i * 0.26
+		reveal.parallel().tween_property(sprite, "modulate:a", 1.0, 0.19).set_delay(delay)
+		reveal.parallel().tween_property(sprite, "position", destination, 0.6).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		reveal.parallel().tween_property(sprite, "scale", resting_scale, 0.65).set_delay(delay).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	reveal.tween_interval(0.45)
+	reveal.tween_property(shade, "modulate:a", 0.0, 0.25)
+	await reveal.finished
+	shade.queue_free()
+	arrivals.clear()
+	_refresh_locations()
 
 func _draw() -> void:
 	if map_asset_layer != null and map_asset_layer.is_asset_pack_active():
@@ -97,9 +171,6 @@ func _draw() -> void:
 	_draw_lamp(Vector2(235, 375))
 	_draw_lamp(Vector2(245, 545))
 	_draw_bench(Vector2(315, 655))
-	_draw_resident_cat(Vector2(250, 270), Color("#F2B36F"), Color("#FFF0D8"), 0.0)
-	_draw_resident_cat(Vector2(405, 535), Color("#A9C8E3"), Color("#FFF0D8"), 1.3)
-	_draw_resident_cat(Vector2(285, 700), Color("#E58E82"), Color("#FFF0D8"), 2.6)
 	_draw_pawprints(Vector2(205, 390), 4, Vector2(13, 15))
 	_draw_pawprints(Vector2(260, 505), 3, Vector2(-12, 13))
 
@@ -124,9 +195,6 @@ func _draw_landscape_map() -> void:
 	_draw_bush(Vector2(850, 315))
 	_draw_lamp(Vector2(470, 390))
 	_draw_lamp(Vector2(810, 390))
-	_draw_resident_cat(Vector2(300, 270), Color("#F2B36F"), Color("#FFF0D8"), 0.0)
-	_draw_resident_cat(Vector2(640, 270), Color("#A9C8E3"), Color("#FFF0D8"), 1.3)
-	_draw_resident_cat(Vector2(980, 270), Color("#E58E82"), Color("#FFF0D8"), 2.6)
 
 func _draw_shop(center: Vector2) -> void:
 	# Awning, shop body, door and display window.
@@ -204,35 +272,6 @@ func _draw_bench(center: Vector2) -> void:
 	draw_rect(Rect2(center + Vector2(12, 2), Vector2(5, 12)), CAFE_BROWN)
 
 
-func _draw_resident_cat(center: Vector2, fur: Color, muzzle: Color, animation_phase: float) -> void:
-	# Tiny pixel cats gently bob, sway their tails and blink at different moments.
-	var bob := sin(_animation_time * 2.0 + animation_phase) * 2.0
-	var animated_center := center + Vector2(0.0, bob)
-	var tail_sway := sin(_animation_time * 2.8 + animation_phase) * 2.0
-	var is_blinking := fposmod(_animation_time + animation_phase, 4.0) < 0.16
-
-	# Tail is drawn first so it stays behind the body.
-	draw_rect(Rect2(animated_center + Vector2(8, -1 + tail_sway), Vector2(5, 4)), CAFE_BROWN)
-	draw_rect(Rect2(animated_center + Vector2(11, -4 + tail_sway), Vector2(4, 4)), fur)
-	draw_rect(Rect2(animated_center + Vector2(-10, -7), Vector2(20, 17)), CAFE_BROWN)
-	draw_rect(Rect2(animated_center + Vector2(-8, -11), Vector2(16, 17)), fur)
-	draw_rect(Rect2(animated_center + Vector2(-9, -16), Vector2(6, 8)), CAFE_BROWN)
-	draw_rect(Rect2(animated_center + Vector2(3, -16), Vector2(6, 8)), CAFE_BROWN)
-	draw_rect(Rect2(animated_center + Vector2(-7, -13), Vector2(4, 6)), fur)
-	draw_rect(Rect2(animated_center + Vector2(3, -13), Vector2(4, 6)), fur)
-
-	if is_blinking:
-		draw_rect(Rect2(animated_center + Vector2(-5, -5), Vector2(4, 1)), CAFE_BROWN)
-		draw_rect(Rect2(animated_center + Vector2(2, -5), Vector2(4, 1)), CAFE_BROWN)
-	else:
-		draw_rect(Rect2(animated_center + Vector2(-5, -6), Vector2(3, 3)), CAFE_BROWN)
-		draw_rect(Rect2(animated_center + Vector2(3, -6), Vector2(3, 3)), CAFE_BROWN)
-
-	draw_rect(Rect2(animated_center + Vector2(-3, 0), Vector2(6, 4)), muzzle)
-	draw_rect(Rect2(animated_center + Vector2(-2, 1), Vector2(3, 2)), CAFE_PINK)
-	draw_rect(Rect2(animated_center + Vector2(-8, 9), Vector2(5, 4)), CAFE_BROWN)
-	draw_rect(Rect2(animated_center + Vector2(3, 9), Vector2(5, 4)), CAFE_BROWN)
-
 func _draw_pawprints(start: Vector2, count: int, step: Vector2) -> void:
 	for i in range(count):
 		var p := start + step * float(i)
@@ -272,6 +311,14 @@ func _build_interface() -> void:
 	subtitle.z_index = 10
 	add_child(subtitle)
 
+	for game_key in LOCATION_LAYERS:
+		var icon_button := Button.new()
+		icon_button.self_modulate.a = 0.0
+		icon_button.focus_mode = Control.FOCUS_NONE
+		icon_button.pressed.connect(_play_location_transition.bind(game_key))
+		add_child(icon_button)
+		location_icon_buttons[game_key] = icon_button
+
 	shop_button = _make_location_button("МАГАЗИН\nТри в ряд", Color("#FFEBCA"))
 	shop_button.tooltip_text = "Магазин — игра «Три в ряд». "
 	shop_button.pressed.connect(_open_shop)
@@ -307,28 +354,38 @@ func _update_responsive_layout() -> void:
 	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
 		return
 
-	_clear_touch()
 	_map_landscape = viewport_size.x > viewport_size.y
 	_map_design_size = LANDSCAPE_DESIGN_SIZE if _map_landscape else PORTRAIT_DESIGN_SIZE
-	_map_scale = minf(viewport_size.x / _map_design_size.x, viewport_size.y / _map_design_size.y)
-	_map_origin = (viewport_size - _map_design_size * _map_scale) * 0.5
+	var safe := GameState.interface_safe_rect(get_viewport())
+	_map_scale = minf(safe.size.x / _map_design_size.x, safe.size.y / _map_design_size.y)
+	_map_origin = safe.get_center() - _map_design_size * _map_scale * 0.5
 
+	map_cat.layout(_map_landscape, _map_origin, _map_scale)
+	picnic.position = _map_origin + (Vector2(980,350) if _map_landscape else Vector2(154,616)) * _map_scale
+	picnic.scale = Vector2.ONE * _map_scale
 	map_asset_layer.set_landscape_layout(_map_landscape)
 	map_asset_layer.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	map_asset_layer.position = _map_origin
 	map_asset_layer.size = _map_design_size
 	map_asset_layer.scale = Vector2.ONE * _map_scale
+	_layout_location_icons()
 
+	var header_offset_y := safe.position.y - _map_origin.y
 	var title := get_node_or_null("MapTitle") as Label
 	if title != null:
-		_layout_map_control(title, Rect2((_map_design_size.x - 248.0) * 0.5, 8, 248, 60))
+		var header_width := safe.size.x - 2.0 * (GameAudio.BUTTON_SIZE.x + GameAudio.BUTTON_INSET + 8.0)
+		var title_width := minf(248.0, header_width / _map_scale)
+		_layout_map_control(title, Rect2((_map_design_size.x - title_width) * 0.5, 8, title_width, 60), header_offset_y)
 		title.add_theme_font_size_override("font_size", 42 if _map_landscape else 34)
 
 	var subtitle := get_node_or_null("MapSubtitle") as Label
 	if subtitle != null:
-		_layout_map_control(subtitle, Rect2(24, 84, _map_design_size.x - 48, 28))
+		_layout_map_control(subtitle, Rect2(24, 84, _map_design_size.x - 48, 28), header_offset_y)
 		subtitle.add_theme_font_size_override("font_size", 20 if _map_landscape else 17)
 
+	for button in [shop_button, home_button, party_button]:
+		button.add_theme_font_size_override("font_size", 22 if _map_landscape else 18)
+	status_label.add_theme_font_size_override("font_size", 18 if _map_landscape else 15)
 	if _map_landscape:
 		if is_instance_valid(shop_button):
 			_layout_map_control(shop_button, Rect2(170, 424, 260, 76))
@@ -344,67 +401,43 @@ func _update_responsive_layout() -> void:
 		if is_instance_valid(home_button):
 			_layout_map_control(home_button, Rect2(253, 478, 194, 68))
 		if is_instance_valid(party_button):
-			_layout_map_control(party_button, Rect2(66, 674, 178, 68))
+			_layout_map_control(party_button, Rect2(66, 664, 178, 68))
 		if is_instance_valid(status_label):
 			_layout_map_control(status_label, Rect2(20, 748, 440, 46))
 
-	for button in [shop_button, home_button, party_button]:
-		if is_instance_valid(button):
-			button.add_theme_font_size_override("font_size", 22 if _map_landscape else 18)
-	if is_instance_valid(status_label):
-		status_label.add_theme_font_size_override("font_size", 18 if _map_landscape else 15)
-
 	if is_instance_valid(transition_overlay):
 		transition_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	set_process(not map_asset_layer.is_asset_pack_active())
 	queue_redraw()
 
-func _layout_map_control(control: Control, design_rect: Rect2) -> void:
-	control.position = _map_origin + design_rect.position * _map_scale
+func _layout_map_control(control: Control, design_rect: Rect2, offset_y := 0.0) -> void:
+	control.position = _map_origin + design_rect.position * _map_scale + Vector2(0, offset_y)
 	control.size = design_rect.size
 	control.scale = Vector2.ONE * _map_scale
 
+func _layout_location_icons() -> void:
+	var fallback := {
+		"shop": Rect2(235, 290, 130, 110) if _map_landscape else Rect2(62, 221, 126, 110),
+		"search": Rect2(574, 277, 132, 123) if _map_landscape else Rect2(284, 352, 132, 123),
+		"catio": Rect2(908, 296, 144, 115) if _map_landscape else Rect2(83, 570, 144, 94)
+	}
+	for game_key in LOCATION_LAYERS:
+		var art := map_asset_layer.get_node_or_null(LOCATION_LAYERS[game_key]) as TextureRect
+		var rect: Rect2 = art.get_rect() if art != null else fallback[game_key]
+		_layout_map_control(location_icon_buttons[game_key], rect)
+
 func _make_location_button(caption: String, fill: Color) -> Button:
 	var button := Button.new()
+	button.theme = preload("res://scenes/minigames/MinigameTheme.tres")
 	button.text = caption
 	button.z_index = 10
 	button.add_theme_font_size_override("font_size", 14)
 	button.add_theme_color_override("font_color", CAFE_BROWN)
-	button.add_theme_color_override("font_disabled_color", Color("#A98B7C"))
+	button.add_theme_color_override("font_disabled_color", Color("#705348"))
 	button.add_theme_stylebox_override("normal", _button_style(fill, CAFE_BROWN))
 	button.add_theme_stylebox_override("hover", _button_style(Color("#FFF8EA"), CAFE_PINK))
 	button.add_theme_stylebox_override("pressed", _button_style(Color("#F6D6C7"), CAFE_BROWN))
 	button.add_theme_stylebox_override("disabled", _button_style(Color("#E5CBBE"), Color("#B99D90")))
-	button.focus_mode = Control.FOCUS_NONE
 	return button
-
-# Handle touch independently of mouse emulation, which is disabled for the minigames.
-func _input(event: InputEvent) -> void:
-	if not event is InputEventScreenTouch or event.device == InputEvent.DEVICE_ID_EMULATION:
-		return
-
-	if event.pressed and _touch_index == -1:
-		for button in [shop_button, home_button, party_button]:
-			if not button.disabled and button.get_global_rect().has_point(event.position):
-				_touch_button = button
-				_touch_index = event.index
-				button.modulate = Color(0.92, 0.87, 0.81)
-				get_viewport().set_input_as_handled()
-				return
-	elif not event.pressed and event.index == _touch_index:
-		var button := _touch_button
-		_clear_touch()
-		get_viewport().set_input_as_handled()
-		if not event.canceled and not button.disabled and button.get_global_rect().has_point(event.position):
-			button.pressed.emit()
-
-
-func _clear_touch() -> void:
-	if is_instance_valid(_touch_button):
-		_touch_button.modulate = Color.WHITE
-	_touch_button = null
-	_touch_index = -1
-
 
 func _create_transition_overlay() -> void:
 	transition_overlay = ColorRect.new()
@@ -418,16 +451,19 @@ func _create_transition_overlay() -> void:
 
 func _set_location_buttons_disabled(disabled: bool) -> void:
 	shop_button.disabled = disabled
-	home_button.disabled = disabled
-	party_button.disabled = disabled
+	home_button.disabled = disabled or not GameState.is_unlocked("search")
+	party_button.disabled = disabled or not GameState.is_unlocked("catio")
+	for game_key in location_icon_buttons:
+		location_icon_buttons[game_key].disabled = disabled or not GameState.is_unlocked(game_key)
 
 func _play_location_transition(game_key: String) -> void:
-	if _transitioning:
+	if _transitioning or not GameState.is_unlocked(game_key):
 		return
 
 	_transitioning = true
 	_set_location_buttons_disabled(true)
 
+	await map_cat.walk_to(game_key)
 	var fade_out := create_tween()
 	fade_out.set_trans(Tween.TRANS_SINE)
 	fade_out.set_ease(Tween.EASE_IN)
@@ -463,17 +499,17 @@ func _button_style(fill: Color, outline: Color) -> StyleBoxFlat:
 	style.shadow_color = Color("#65463F32")
 	style.shadow_size = 4
 	style.shadow_offset = Vector2(0, 3)
-	style.content_margin_left = 5
-	style.content_margin_right = 5
-	style.content_margin_top = 5
-	style.content_margin_bottom = 5
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
 	return style
 
 func _refresh_locations() -> void:
-	shop_button.disabled = false
-	home_button.disabled = false
-	party_button.disabled = false
-	if GameState.story_step >= GameState.StoryStep.PARTY:
+	_set_location_buttons_disabled(false)
+	if GameState.story_step == GameState.StoryStep.FINISHED:
+		status_label.text = "Праздник удался! Все мини-игры пройдены."
+	elif GameState.story_step >= GameState.StoryStep.PARTY:
 		status_label.text = "Всё готово! Время веселиться!"
 	elif GameState.story_step >= GameState.StoryStep.GATHER:
 		status_label.text = "Магазин пройден! Теперь загляни домой."

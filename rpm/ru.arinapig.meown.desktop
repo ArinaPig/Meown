@@ -8,12 +8,11 @@ Comment=Pixel-art cat adventure
 Categories=Game;
 
 
-[X-Aurora-Capabilities]
-OrientationBehavior=Lazy
-
 [X-Aurora-Application]
 Orientation=All
 SmallScreenOrientation=Portrait
+LargeScreenOrientation=Landscape
+ExtraLargeScreenOrientation=Landscape
 
 [X-Application]
 Permissions=Audio

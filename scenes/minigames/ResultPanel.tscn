@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://scenes/minigames/MinigameTheme.tres" id="theme"]
+[ext_resource type="Script" path="res://scenes/minigames/ResultPanel.gd" id="script"]
+
+[ext_resource type="PackedScene" path="res://scenes/MapButton.tscn" id="map_button"]
+
+[node name="Result" type="ColorRect"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.22, 0.12, 0.1, 0.72)
+theme = ExtResource("theme")
+script = ExtResource("script")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(340, 0)
+layout_mode = 2
+
+[node name="Content" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Panel/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Summary" type="Label" parent="Center/Panel/Content"]
+theme_override_font_sizes/font_size = 18
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Next" type="Button" parent="Center/Panel/Content"]
+visible = false
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Дальше"
+
+[node name="Retry" type="Button" parent="Center/Panel/Content"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Играть ещё"
+
+[node name="MapButton" parent="." instance=ExtResource("map_button")]
+layout_mode = 2

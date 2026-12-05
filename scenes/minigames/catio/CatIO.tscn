@@ -12,12 +12,12 @@ food_scene = ExtResource("2_nsubi")
 color = Color(0.56755406, 0.93878883, 0.7734541, 1)
 polygon = PackedVector2Array(-1000, -1000, 1000, -1000, 1000, 1000, -1000, 1000)
 
+[node name="FoodLayer" type="Node2D" parent="."]
+
 [node name="YSort" type="Node2D" parent="." unique_id=1471300549]
 y_sort_enabled = true
 
 [node name="Camera2D" type="Camera2D" parent="YSort" unique_id=610521039]
-position_smoothing_enabled = true
-position_smoothing_speed = 7.0
 
 [node name="Cat" parent="YSort" unique_id=825145515 instance=ExtResource("2_1de8n")]
 

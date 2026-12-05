@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/ui/map.svg" id="map"]
+[ext_resource type="Theme" path="res://scenes/minigames/MinigameTheme.tres" id="theme"]
+
+[node name="MapButton" type="Button"]
+custom_minimum_size = Vector2(48, 44)
+size_flags_horizontal = 4
+size_flags_vertical = 4
+tooltip_text = "На карту"
+accessibility_name = "На карту"
+theme = ExtResource("theme")
+icon = ExtResource("map")
+icon_alignment = 1

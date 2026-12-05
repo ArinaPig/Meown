@@ -152,6 +152,11 @@ func _add_texture_layer(layer: Dictionary) -> void:
 
 	var sprite := TextureRect.new()
 	sprite.name = str(layer.get("name", texture_path.get_file().get_basename()))
+	if texture_path in ["res://assets/map/nature/portrait.png", "res://assets/map/nature/landscape.png"]:
+		var scenery := ShaderMaterial.new()
+		scenery.shader = preload("res://scenes/map/MapScenery.gdshader")
+		scenery.set_shader_parameter("landscape", texture_path.ends_with("/landscape.png"))
+		sprite.material = scenery
 	sprite.texture = texture
 	sprite.position = _read_vector(layer.get("position", [0, 0]), Vector2.ZERO)
 	sprite.size = _read_vector(layer.get("size", [texture.get_width(), texture.get_height()]), Vector2(texture.get_width(), texture.get_height()))

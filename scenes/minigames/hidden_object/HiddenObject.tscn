@@ -2,57 +2,10 @@
 
 [ext_resource type="Script" uid="uid://cyd7yaood176m" path="res://scenes/minigames/hidden_object/HiddenObject.gd" id="1_xw8qs"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nthun"]
-bg_color = Color(1, 0.937255, 0.843137, 1)
-content_margin_left = 12.0
-content_margin_top = 10.0
-content_margin_right = 12.0
-content_margin_bottom = 10.0
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.65098, 0.396078, 0.309804, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_left = 10
-corner_radius_bottom_right = 10
+[ext_resource type="Theme" path="res://scenes/minigames/MinigameTheme.tres" id="theme"]
+[ext_resource type="Script" path="res://scenes/SoundButtonSlot.gd" id="sound_slot"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
-bg_color = Color(0.94902, 0.647059, 0.709804, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.396078, 0.215686, 0.184314, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_left = 8
-corner_radius_bottom_right = 8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_active"]
-bg_color = Color(0.964706, 0.760784, 0.792157, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.396078, 0.215686, 0.184314, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_left = 8
-corner_radius_bottom_right = 8
-
-[sub_resource type="Theme" id="Theme_search"]
-default_font_size = 30
-Button/colors/font_color = Color(0.396078, 0.215686, 0.184314, 1)
-Button/colors/font_focus_color = Color(0.396078, 0.215686, 0.184314, 1)
-Button/colors/font_hover_color = Color(0.396078, 0.215686, 0.184314, 1)
-Button/colors/font_pressed_color = Color(0.396078, 0.215686, 0.184314, 1)
-Button/styles/normal = SubResource("StyleBoxFlat_button")
-Button/styles/hover = SubResource("StyleBoxFlat_button_active")
-Button/styles/pressed = SubResource("StyleBoxFlat_button_active")
-Label/colors/font_color = Color(0.396078, 0.215686, 0.184314, 1)
-PanelContainer/styles/panel = SubResource("StyleBoxFlat_nthun")
+[ext_resource type="PackedScene" path="res://scenes/MapButton.tscn" id="map_button"]
 
 [node name="HiddenObject" type="Node2D" unique_id=1457601528]
 script = ExtResource("1_xw8qs")
@@ -91,19 +44,38 @@ offset_right = 368.0
 offset_bottom = -16.0
 grow_horizontal = 2
 mouse_filter = 2
-theme = SubResource("Theme_search")
+theme = ExtResource("theme")
 theme_override_constants/separation = 12
+
+[node name="NavigationSpace" type="Control" parent="UI/Interface"]
+custom_minimum_size = Vector2(0, 44)
+mouse_filter = 2
+
+[node name="Navigation" type="HBoxContainer" parent="UI"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="MapButton" parent="UI/Navigation" instance=ExtResource("map_button")]
+layout_mode = 2
+
+[node name="Spacer" type="Control" parent="UI/Navigation"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="SoundSlot" type="Control" parent="UI/Navigation"]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("sound_slot")
 
 [node name="Header" type="HBoxContainer" parent="UI/Interface"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="MapButton" type="Button" parent="UI/Interface/Header"]
-custom_minimum_size = Vector2(136, 112)
+[node name="ClockSpacer" type="Control" parent="UI/Interface/Header"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 26
-text = "На карту"
+mouse_filter = 2
 
 [node name="LevelName" type="Label" parent="UI/Interface/Header"]
 layout_mode = 2
@@ -132,51 +104,3 @@ mouse_filter = 2
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 12
-
-[node name="Result" type="ColorRect" parent="UI"]
-visible = false
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-color = Color(0.22, 0.12, 0.1, 0.72)
-theme = SubResource("Theme_search")
-
-[node name="Center" type="CenterContainer" parent="UI/Result"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-
-[node name="Panel" type="PanelContainer" parent="UI/Result/Center"]
-custom_minimum_size = Vector2(360, 0)
-layout_mode = 2
-
-[node name="Content" type="VBoxContainer" parent="UI/Result/Center/Panel"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="Title" type="Label" parent="UI/Result/Center/Panel/Content"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 32
-horizontal_alignment = 1
-
-[node name="Summary" type="Label" parent="UI/Result/Center/Panel/Content"]
-layout_mode = 2
-horizontal_alignment = 1
-
-[node name="Next" type="Button" parent="UI/Result/Center/Panel/Content"]
-visible = false
-custom_minimum_size = Vector2(0, 112)
-layout_mode = 2
-text = "Следующий уровень"
-
-[node name="Retry" type="Button" parent="UI/Result/Center/Panel/Content"]
-custom_minimum_size = Vector2(0, 112)
-layout_mode = 2
-text = "Играть ещё"
-
-[node name="MapButton" type="Button" parent="UI/Result/Center/Panel/Content"]
-custom_minimum_size = Vector2(0, 112)
-layout_mode = 2
-text = "На карту"

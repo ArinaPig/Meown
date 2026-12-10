@@ -5,6 +5,9 @@ enum StoryStep { SHOP, GATHER, PARTY, FINISHED }
 const SAVE_PATH := "user://meown_save.json"
 # Use the shorter physical edge so rotating the device does not change the policy.
 const TABLET_SHORT_EDGE_INCHES := 3.75 # 600 units at the standard 160 dpi.
+const LANDSCAPE_VIEWPORT_HEIGHT := 800
+const MIN_LANDSCAPE_VIEWPORT_WIDTH := 1088
+const MAX_LANDSCAPE_VIEWPORT_WIDTH := 1280
 const MINIGAMES := {
 	"shop": "res://scenes/minigames/match3/Match3.tscn",
 	"catio": "res://scenes/minigames/catio/CatIO.tscn"
@@ -48,14 +51,24 @@ func _ready() -> void:
 
 func _update_mobile_layout() -> void:
 	var window := get_window()
-	var design := Vector2i(480, 800) if window.size.y > window.size.x else Vector2i(1280, 800)
+	if window.size.y <= 0:
+		return
+	var design := Vector2i(480, 800)
+	if window.size.x >= window.size.y:
+		var aspect := float(window.size.x) / window.size.y
+		var width := roundi(aspect * LANDSCAPE_VIEWPORT_HEIGHT)
+		width = clampi(width, MIN_LANDSCAPE_VIEWPORT_WIDTH, MAX_LANDSCAPE_VIEWPORT_WIDTH)
+		design = Vector2i(width, LANDSCAPE_VIEWPORT_HEIGHT)
 	if window.content_scale_size != design:
 		window.content_scale_size = design
 
 func interface_safe_rect(viewport: Viewport) -> Rect2:
 	var bounds := viewport.get_visible_rect()
 	var safe := bounds
-	if viewport is Window and (OS.has_feature("mobile") or OS.has_feature("auroraos")):
+	var is_aurora := OS.has_feature("auroraos")
+	# Aurora's display safe area can keep portrait dimensions after the window rotates.
+	var is_aurora_landscape := is_aurora and bounds.size.x > bounds.size.y
+	if viewport is Window and not is_aurora_landscape and (OS.has_feature("mobile") or is_aurora):
 		var screen_area := Rect2(DisplayServer.get_display_safe_area())
 		var local_area := viewport.get_screen_transform().affine_inverse() * screen_area
 		var visible_area := bounds.intersection(local_area)
@@ -68,6 +81,9 @@ func interface_safe_rect(viewport: Viewport) -> Rect2:
 		var extra := maxf(0.0, bounds.position.y + reserved - safe.position.y)
 		safe = safe.grow_side(SIDE_TOP, -extra)
 	return safe
+
+func uses_compact_landscape(available: Vector2) -> bool:
+	return available.x >= 700.0 and available.x > available.y and available.x < available.y * 1.5
 
 func _apply_mobile_orientation() -> void:
 	var screen_size := DisplayServer.screen_get_size()

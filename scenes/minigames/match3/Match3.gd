@@ -21,15 +21,8 @@ const TILE_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/minigames/match3/chicken.png"),
 	preload("res://assets/minigames/match3/yarn.png")
 ]
-const TILE_COLORS: Array[Color] = [
-	Color("#F6B39F"), # coral
-	Color("#A9C8E3"), # blue
-	Color("#FFF0D8"), # cream
-	Color("#F2A5B5"), # pink
-	Color("#F6CF79"), # yellow
-	Color("#F29A62"), # orange
-	Color("#BDD2AA")  # sage
-]
+const PIECE_INSET := Vector2(4, 4)
+const TILE_BACKGROUNDS: Array[Color] = [Color("#F9EADF"), Color("#EFDCD2")]
 const CAFE_BG := Color("#FAD2B8")
 const CAFE_PANEL := Color("#FFF0D8")
 const CAFE_BROWN := Color("#65372F")
@@ -185,10 +178,13 @@ func _build_interface() -> void:
 	board_panel = PanelContainer.new()
 	board_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var board_style := StyleBoxFlat.new()
-	board_style.bg_color = CAFE_PANEL
-	board_style.border_color = CAFE_BROWN
-	board_style.set_border_width_all(3)
+	board_style.bg_color = Color("#D5ADA1")
+	board_style.border_color = Color("#9B6F61")
+	board_style.set_border_width_all(2)
 	board_style.set_corner_radius_all(16)
+	board_style.shadow_color = Color("#65372F30")
+	board_style.shadow_size = 5
+	board_style.shadow_offset = Vector2(0, 3)
 	board_style.content_margin_left = 6
 	board_style.content_margin_right = 6
 	board_style.content_margin_top = 6
@@ -197,8 +193,8 @@ func _build_interface() -> void:
 
 	grid = GridContainer.new()
 	grid.columns = BOARD_SIZE
-	grid.add_theme_constant_override("h_separation", 3)
-	grid.add_theme_constant_override("v_separation", 3)
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 2)
 	board_panel.add_child(grid)
 
 	for y in range(BOARD_SIZE):
@@ -206,12 +202,17 @@ func _build_interface() -> void:
 		for x in range(BOARD_SIZE):
 			var tile := Button.new()
 			tile.custom_minimum_size = Vector2(52, 52)
-			tile.expand_icon = true
 			tile.add_theme_stylebox_override("focus", UI_THEME.get_stylebox("focus", "Button"))
 			tile.gui_input.connect(_tile_key_input.bind(Vector2i(x, y)))
-			tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			tile.pivot_offset = tile.custom_minimum_size / 2.0
 			grid.add_child(tile)
+			var piece := TextureRect.new()
+			piece.name = "Piece"
+			piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			piece.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			piece.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tile.add_child(piece)
+			piece.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, int(PIECE_INSET.x))
+			piece.resized.connect(func(): piece.pivot_offset = piece.size * 0.5)
 			row_buttons.append(tile)
 		tile_buttons.append(row_buttons)
 
@@ -288,6 +289,7 @@ func _update_responsive_layout() -> void:
 
 	var safe := GameState.interface_safe_rect(get_viewport())
 	var landscape_tablet := viewport_size.x > viewport_size.y and viewport_size.x >= 700.0
+	var compact_landscape := landscape_tablet and GameState.uses_compact_landscape(safe.size)
 	var short_portrait := safe.size.y < 700 and safe.size.y >= safe.size.x
 	var edge := 12 if short_portrait else 24
 	margins.add_theme_constant_override("margin_left", 12 + ceili(safe.position.x))
@@ -309,17 +311,28 @@ func _update_responsive_layout() -> void:
 	info_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_column.add_theme_constant_override("separation", 5)
 
-	# В альбомной ориентации колонки стоят по сторонам от поля.
-	# В портретной ориентации они идут друг под другом, чтобы не сжимать поле.
+	var task_parent := right_column if compact_landscape else info_column
+	if task_panel.get_parent() != task_parent:
+		task_panel.reparent(task_parent, false)
+		if compact_landscape:
+			right_column.move_child(task_panel, 0)
+	var restart_parent := right_column if compact_landscape else left_column
+	if restart_button.get_parent() != restart_parent:
+		restart_button.reparent(restart_parent, false)
+	subtitle_label.visible = not compact_landscape
+	score_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if compact_landscape else TextServer.AUTOWRAP_OFF
+
 	main_row.vertical = not landscape_tablet
 	main_row.move_child(board_panel, 1 if landscape_tablet else 0)
 	main_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_row.size_flags_vertical = Control.SIZE_EXPAND_FILL if landscape_tablet else Control.SIZE_SHRINK_CENTER
+	main_row.alignment = BoxContainer.ALIGNMENT_CENTER if compact_landscape else BoxContainer.ALIGNMENT_BEGIN
 	main_row.add_theme_constant_override("separation", 22 if landscape_tablet else 8)
-	left_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_column.custom_minimum_size = Vector2(190.0, 0.0) if landscape_tablet else Vector2.ZERO
-	right_column.custom_minimum_size = Vector2(250.0, 0.0) if landscape_tablet else Vector2.ZERO
+	left_column.visible = not compact_landscape
+	right_column.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if compact_landscape else Control.SIZE_EXPAND_FILL
+	right_column.add_theme_constant_override("separation", 12 if compact_landscape else 4)
+	left_column.custom_minimum_size.x = 190.0 if landscape_tablet else 0.0
+	right_column.custom_minimum_size.x = 250.0 if landscape_tablet else 0.0
 	left_column.alignment = BoxContainer.ALIGNMENT_CENTER if landscape_tablet else BoxContainer.ALIGNMENT_BEGIN
 	right_column.alignment = BoxContainer.ALIGNMENT_CENTER if landscape_tablet else BoxContainer.ALIGNMENT_BEGIN
 	board_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -383,6 +396,8 @@ func _fit_board() -> void:
 	var gap := main_row.get_theme_constant("separation") * 2
 	if main_row.vertical:
 		available.y -= left_column.get_combined_minimum_size().y + right_column.get_combined_minimum_size().y + gap
+	elif not left_column.visible:
+		available.x -= right_column.get_combined_minimum_size().x + gap * 0.5
 	else:
 		available.x -= left_column.get_combined_minimum_size().x + right_column.get_combined_minimum_size().x + gap
 	var frame := board_panel.get_theme_stylebox("panel").get_minimum_size()
@@ -392,7 +407,6 @@ func _fit_board() -> void:
 	for row in tile_buttons:
 		for tile in row:
 			tile.custom_minimum_size = Vector2.ONE * tile_size
-			tile.pivot_offset = Vector2.ONE * tile_size * 0.5
 
 func _new_game() -> void:
 	_clear_move_hint()
@@ -424,7 +438,7 @@ func _new_game() -> void:
 	_update_score()
 	_update_task_display()
 	hint_label.text = "Выбери две соседние фишки"
-	hint_timer.start(HINT_DELAY_SECONDS)
+	_set_busy(false)
 
 func _show_move_hint() -> void:
 	hinted_cells = _find_possible_move()
@@ -528,33 +542,11 @@ func _try_swap(first: Vector2i, second: Vector2i) -> void:
 		return
 	_set_busy(true)
 	hint_label.text = "Меняем фишки..."
-	var first_tile: Button = tile_buttons[first.y][first.x]
-	var second_tile: Button = tile_buttons[second.y][second.x]
-	var swap_out := create_tween().set_parallel(true)
-	swap_out.tween_property(first_tile, "scale", Vector2(0.82, 0.82), 0.08)
-	swap_out.tween_property(second_tile, "scale", Vector2(0.82, 0.82), 0.08)
-	await swap_out.finished
-
-	_swap_cells(first, second)
 	_refresh_tile(first)
 	_refresh_tile(second)
-	var swap_in := create_tween().set_parallel(true)
-	swap_in.tween_property(first_tile, "scale", Vector2.ONE, 0.12)
-	swap_in.tween_property(second_tile, "scale", Vector2.ONE, 0.12)
-	await swap_in.finished
-
+	await _animate_swap(first, second)
 	if _find_matches().is_empty():
-		_swap_cells(first, second)
-		_refresh_tile(first)
-		_refresh_tile(second)
-		var return_tween := create_tween().set_parallel(true)
-		return_tween.tween_property(first_tile, "scale", Vector2(0.82, 0.82), 0.07)
-		return_tween.tween_property(second_tile, "scale", Vector2(0.82, 0.82), 0.07)
-		await return_tween.finished
-		var restore_tween := create_tween().set_parallel(true)
-		restore_tween.tween_property(first_tile, "scale", Vector2.ONE, 0.12)
-		restore_tween.tween_property(second_tile, "scale", Vector2.ONE, 0.12)
-		await restore_tween.finished
+		await _animate_swap(first, second)
 		hint_label.text = "Совпадений нет — попробуй другой ход"
 		_set_busy(false)
 		return
@@ -562,6 +554,26 @@ func _try_swap(first: Vector2i, second: Vector2i) -> void:
 	moves_left -= 1
 	_update_task_display()
 	await _resolve_board()
+
+func _animate_swap(first: Vector2i, second: Vector2i) -> void:
+	var first_tile: Button = tile_buttons[first.y][first.x]
+	var second_tile: Button = tile_buttons[second.y][second.x]
+	var first_piece: TextureRect = first_tile.get_node("Piece")
+	var second_piece: TextureRect = second_tile.get_node("Piece")
+	var distance := second_tile.position - first_tile.position
+	first_piece.z_index = 2
+	second_piece.z_index = 1
+	var slide := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	slide.tween_property(first_piece, "position", PIECE_INSET + distance, 0.20)
+	slide.tween_property(second_piece, "position", PIECE_INSET - distance, 0.20)
+	await slide.finished
+	_swap_cells(first, second)
+	first_piece.position = PIECE_INSET
+	second_piece.position = PIECE_INSET
+	first_piece.z_index = 0
+	second_piece.z_index = 0
+	_refresh_tile(first)
+	_refresh_tile(second)
 
 func _swap_cells(a: Vector2i, b: Vector2i) -> void:
 	var temp = board[a.y][a.x]
@@ -614,9 +626,9 @@ func _resolve_board() -> void:
 		var vanish_tween := create_tween().set_parallel(true)
 		for cell in matches:
 			changed_cells[cell] = true
-			var tile: Button = tile_buttons[cell.y][cell.x]
-			vanish_tween.tween_property(tile, "scale", Vector2(0.15, 0.15), 0.16)
-			vanish_tween.tween_property(tile, "modulate:a", 0.0, 0.16)
+			var piece: TextureRect = tile_buttons[cell.y][cell.x].get_node("Piece")
+			vanish_tween.tween_property(piece, "scale", Vector2(0.15, 0.15), 0.16)
+			vanish_tween.tween_property(piece, "modulate:a", 0.0, 0.16)
 		await vanish_tween.finished
 
 		var previous_board: Array = board.duplicate(true)
@@ -634,20 +646,23 @@ func _resolve_board() -> void:
 		var appear_tween := create_tween().set_parallel(true)
 		for cell in changed_cells:
 			_refresh_tile(cell)
-			var tile: Button = tile_buttons[cell.y][cell.x]
-			tile.scale = Vector2(0.72, 0.72)
-			tile.modulate.a = 0.0
-			appear_tween.tween_property(tile, "scale", Vector2.ONE, 0.18)
-			appear_tween.tween_property(tile, "modulate:a", 1.0, 0.18)
+			var piece: TextureRect = tile_buttons[cell.y][cell.x].get_node("Piece")
+			piece.scale = Vector2(0.72, 0.72)
+			piece.modulate.a = 0.0
+			appear_tween.tween_property(piece, "scale", Vector2.ONE, 0.18)
+			appear_tween.tween_property(piece, "modulate:a", 1.0, 0.18)
 		await appear_tween.finished
 		matches = _find_matches()
 
 	_update_score()
 	_update_task_display()
 	if target_collected >= TASK_AMOUNT:
-		_finish_game()
+		_finish_game(true)
 		return
-	if moves_left <= 0 or _find_possible_move().is_empty():
+	if moves_left <= 0:
+		_finish_game(false)
+		return
+	if _find_possible_move().is_empty():
 		await _animate_shuffle()
 	else:
 		hint_label.text = "Отлично! Продолжай собирать угощения!"
@@ -727,21 +742,20 @@ func _animate_shuffle() -> void:
 	shuffle.tween_callback(func(): message.text = "Перемешиваем…")
 	for y in range(BOARD_SIZE):
 		for tile: Button in tile_buttons[y]:
-			shuffle.parallel().tween_property(tile, "scale", Vector2.ONE * 0.25, 0.19).set_delay(y * 0.025)
-			shuffle.parallel().tween_property(tile, "modulate:a", 0.0, 0.19).set_delay(y * 0.025)
+			var piece: TextureRect = tile.get_node("Piece")
+			shuffle.parallel().tween_property(piece, "scale", Vector2.ONE * 0.25, 0.19).set_delay(y * 0.025)
+			shuffle.parallel().tween_property(piece, "modulate:a", 0.0, 0.19).set_delay(y * 0.025)
 	await shuffle.finished
 
 	_shuffle_board()
-	if moves_left <= 0:
-		moves_left = STARTING_MOVES
-		_update_task_display()
 	banner.hide()
 	banner.queue_free()
 	var reveal := create_tween().set_parallel()
 	for y in range(BOARD_SIZE):
 		for tile: Button in tile_buttons[y]:
-			reveal.tween_property(tile, "scale", Vector2.ONE, 0.24).set_delay((BOARD_SIZE - 1 - y) * 0.025)
-			reveal.tween_property(tile, "modulate:a", 1.0, 0.20).set_delay((BOARD_SIZE - 1 - y) * 0.025)
+			var piece: TextureRect = tile.get_node("Piece")
+			reveal.tween_property(piece, "scale", Vector2.ONE, 0.24).set_delay((BOARD_SIZE - 1 - y) * 0.025)
+			reveal.tween_property(piece, "modulate:a", 1.0, 0.20).set_delay((BOARD_SIZE - 1 - y) * 0.025)
 	await reveal.finished
 
 func _shuffle_board() -> void:
@@ -800,19 +814,23 @@ func _create_guaranteed_playable_board() -> void:
 func _refresh_tile(cell: Vector2i) -> void:
 	var kind: int = board[cell.y][cell.x]
 	var tile: Button = tile_buttons[cell.y][cell.x]
-	tile.text = ""
-	tile.icon = TILE_TEXTURES[kind]
+	var piece: TextureRect = tile.get_node("Piece")
+	piece.texture = TILE_TEXTURES[kind]
 	var style := StyleBoxFlat.new()
-	style.bg_color = TILE_COLORS[kind]
-	style.set_corner_radius_all(9)
-	style.set_border_width_all(1)
-	style.border_color = CAFE_BROWN
-	if selected_cell == cell:
-		style.set_border_width_all(4)
-		style.border_color = Color("#F29A62")
+	style.bg_color = TILE_BACKGROUNDS[(cell.x + cell.y) % TILE_BACKGROUNDS.size()]
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 4
+	style.content_margin_right = 4
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
 	if cell in hinted_cells:
-		style.set_border_width_all(4)
+		style.set_border_width_all(3)
+		style.bg_color = Color("#E1EAF1")
 		style.border_color = Color("#174F91")
+	elif selected_cell == cell:
+		style.set_border_width_all(3)
+		style.bg_color = Color("#F5D6C6")
+		style.border_color = Color("#A84C30")
 	tile.add_theme_stylebox_override("normal", style)
 	tile.add_theme_stylebox_override("hover", style)
 	tile.add_theme_stylebox_override("pressed", style)
@@ -837,17 +855,23 @@ func _update_task_display() -> void:
 	task_label.text = "Для вечеринки: %d %s — %d / %d" % [TASK_AMOUNT, TILE_NAMES[target_kind], target_collected, TASK_AMOUNT]
 	moves_label.text = "Осталось ходов: %d" % moves_left
 
-func _finish_game() -> void:
+func _finish_game(won: bool) -> void:
 	if game_over:
 		return
 	game_over = true
 	_set_busy(true)
-	GameState.complete_shop(purchases)
 
 	var panel = RESULT_PANEL.instantiate()
 	add_child(panel)
 	var summary := "Угощения для вечеринки: %d из %d" % [target_collected, TASK_AMOUNT]
-	panel.present_victory("Продукты собраны!", summary)
+	if won:
+		GameState.complete_shop(purchases)
+		panel.present_victory("Продукты собраны!", summary)
+	else:
+		panel.present("Партия проиграна", "Ходы закончились.\n" + summary, func():
+			panel.queue_free()
+			_new_game()
+		)
 
 func _return_to_map() -> void:
 	GameState.return_to_map()

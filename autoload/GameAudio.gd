@@ -2,7 +2,7 @@ extends Node
 
 const PREFS_PATH := "user://audio.cfg"
 const DEFAULT_LEVELS := {"Master": 80, "Music": 40, "Effects": 85}
-const MIX_GAIN_DB := {"Music": -4.0, "Effects": 7.0}
+const MIX_GAIN_DB := {"Music": -7.0, "Effects": 7.0}
 const SoundButtonSlot := preload("res://scenes/SoundButtonSlot.gd")
 const BUTTON_SIZE := Vector2(48, 44)
 const BUTTON_INSET := 12.0

@@ -28,6 +28,7 @@ var _map_scale: float = 1.0
 var _map_origin: Vector2 = Vector2.ZERO
 const PORTRAIT_DESIGN_SIZE := MAP_ASSET_LAYER_SCRIPT.PORTRAIT_CANVAS
 const LANDSCAPE_DESIGN_SIZE := MAP_ASSET_LAYER_SCRIPT.LANDSCAPE_CANVAS
+const LANDSCAPE_MAP_VISIBLE_WIDTH := 1152.0
 const MEADOW := Color("#A5BD84")
 var _map_landscape := false
 var _map_design_size := PORTRAIT_DESIGN_SIZE
@@ -320,17 +321,14 @@ func _build_interface() -> void:
 		location_icon_buttons[game_key] = icon_button
 
 	shop_button = _make_location_button("МАГАЗИН\nТри в ряд", Color("#FFEBCA"))
-	shop_button.tooltip_text = "Магазин — игра «Три в ряд». "
 	shop_button.pressed.connect(_open_shop)
 	add_child(shop_button)
 
 	home_button = _make_location_button("ДОМИК\nПоиск предметов", Color("#EDF1D2"))
-	home_button.tooltip_text = "Домик — поиск предметов."
 	home_button.pressed.connect(_open_search)
 	add_child(home_button)
 
 	party_button = _make_location_button("ВЕЧЕРИНКА\nCat.io", Color("#FAE0DB"))
-	party_button.tooltip_text = "Вечеринка — Cat.io."
 	party_button.pressed.connect(_open_party)
 	add_child(party_button)
 
@@ -357,7 +355,9 @@ func _update_responsive_layout() -> void:
 	_map_landscape = viewport_size.x > viewport_size.y
 	_map_design_size = LANDSCAPE_DESIGN_SIZE if _map_landscape else PORTRAIT_DESIGN_SIZE
 	var safe := GameState.interface_safe_rect(get_viewport())
-	_map_scale = minf(safe.size.x / _map_design_size.x, safe.size.y / _map_design_size.y)
+	# Compact landscape screens can crop the decorative edges of the wide map.
+	var visible_width := LANDSCAPE_MAP_VISIBLE_WIDTH if _map_landscape else _map_design_size.x
+	_map_scale = minf(safe.size.x / visible_width, safe.size.y / _map_design_size.y)
 	_map_origin = safe.get_center() - _map_design_size * _map_scale * 0.5
 
 	map_cat.layout(_map_landscape, _map_origin, _map_scale)

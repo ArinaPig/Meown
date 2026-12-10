@@ -17,8 +17,10 @@ const MIN_TOUCH_SIZE := 44.0
 @onready var interface: VBoxContainer = $UI/Interface
 @onready var room_slot: Control = $UI/Interface/RoomSlot
 @onready var navigation: HBoxContainer = $UI/Navigation
+@onready var navigation_spacer: Control = $UI/Navigation/Spacer
 @onready var sound_slot: GameAudio.SoundButtonSlot = $UI/Navigation/SoundSlot
 @onready var map_button: Button = $UI/Navigation/MapButton
+@onready var header: HBoxContainer = $UI/Interface/Header
 @onready var level_name: Label = $UI/Interface/Header/LevelName
 @onready var clock: Label = $UI/Interface/Header/Clock
 @onready var clock_spacer: Control = $UI/Interface/Header/ClockSpacer
@@ -133,8 +135,11 @@ func _layout_interface() -> void:
 	_use_landscape = viewport_size.x > viewport_size.y and level.has("landscape")
 	background.texture = level["landscape"] if _use_landscape else level["portrait"]
 	var safe := GameState.interface_safe_rect(get_viewport())
+	var compact_landscape := _use_landscape and GameState.uses_compact_landscape(safe.size)
 	var half_width := safe.size.x * 0.46
-	if viewport_size.x > viewport_size.y and not _use_landscape:
+	if compact_landscape:
+		half_width = safe.size.x * 0.5 - GameAudio.BUTTON_INSET
+	elif viewport_size.x > viewport_size.y and not _use_landscape:
 		half_width = minf(half_width, 460.0)
 	var center_offset := safe.get_center().x - viewport_size.x * 0.5
 	interface.offset_left = center_offset - half_width
@@ -142,19 +147,25 @@ func _layout_interface() -> void:
 	interface.offset_top = safe.position.y + GameAudio.BUTTON_INSET
 	navigation.position = safe.position + Vector2.ONE * GameAudio.BUTTON_INSET
 	navigation.size = Vector2(safe.size.x - 2 * GameAudio.BUTTON_INSET, GameAudio.BUTTON_SIZE.y)
+	navigation_spacer.visible = not compact_landscape
+	var header_parent: BoxContainer = navigation if compact_landscape else interface
+	if header.get_parent() != header_parent:
+		header.reparent(header_parent, false)
+		header_parent.move_child(header, 1)
+	interface.add_theme_constant_override("separation", 8 if compact_landscape else 12)
 	interface.offset_bottom = safe.end.y - viewport_size.y - 16
-	_size_hud(safe.size)
+	_size_hud(safe.size, compact_landscape)
 	_fit_room.call_deferred()
 
 
-func _size_hud(available: Vector2) -> void:
+func _size_hud(available: Vector2, compact_landscape: bool) -> void:
 	var ui_scale := clampf(minf(available.x, available.y) / 480.0, 0.9, 1.25)
 	clock.custom_minimum_size.x = 76 * ui_scale
 	clock_spacer.custom_minimum_size.x = clock.custom_minimum_size.x
 	level_name.add_theme_font_size_override("font_size", roundi(22.0 * ui_scale))
 	clock.add_theme_font_size_override("font_size", roundi(22.0 * ui_scale))
 	for icon in icons.get_children():
-		icon.custom_minimum_size.y = 78.0 * ui_scale
+		icon.custom_minimum_size.y = (62.0 if compact_landscape else 78.0) * ui_scale
 
 
 func _fit_room() -> void:

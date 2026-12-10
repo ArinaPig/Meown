@@ -13,7 +13,7 @@ func _fit_panel() -> void:
 	$Center.offset_bottom = safe.end.y - get_global_rect().end.y
 	$Center/Panel.custom_minimum_size.x = clampf(safe.size.x - 32.0, 0.0, 400.0)
 
-func present(title: String, summary: String, retry: Callable, advance := Callable(), advance_text := "Дальше") -> void:
+func present(title: String, summary: String, retry: Callable, advance := Callable(), advance_text := "Дальше", show_map := true) -> void:
 	var content := $Center/Panel/Content
 	content.get_node("Title").text = title
 	content.get_node("Summary").text = summary
@@ -27,7 +27,9 @@ func present(title: String, summary: String, retry: Callable, advance := Callabl
 	if retry_button.visible:
 		retry_button.pressed.connect(retry, CONNECT_ONE_SHOT)
 	var done: Button = $MapButton
-	done.pressed.connect(GameState.return_to_map, CONNECT_ONE_SHOT)
+	done.visible = show_map
+	if done.visible:
+		done.pressed.connect(GameState.return_to_map, CONNECT_ONE_SHOT)
 	var actions := [next, retry_button, done].filter(func(button: Button): return button.visible)
 	for i in actions.size():
 		var button: Button = actions[i]
@@ -42,7 +44,4 @@ func present(title: String, summary: String, retry: Callable, advance := Callabl
 	actions[0].grab_focus()
 
 func present_victory(title: String, summary: String) -> void:
-	present(title, summary, Callable())
-	var transition := create_tween()
-	transition.tween_interval(2.0)
-	transition.tween_callback(GameState.return_to_map)
+	present(title, summary, Callable(), GameState.return_to_map, "Продолжить", false)

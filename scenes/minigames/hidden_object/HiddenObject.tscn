@@ -5,6 +5,8 @@
 [ext_resource type="Theme" path="res://scenes/minigames/MinigameTheme.tres" id="theme"]
 [ext_resource type="Script" path="res://scenes/SoundButtonSlot.gd" id="sound_slot"]
 
+[ext_resource type="PackedScene" path="res://scenes/MapButton.tscn" id="map_button"]
+
 [node name="HiddenObject" type="Node2D" unique_id=1457601528]
 script = ExtResource("1_xw8qs")
 
@@ -45,25 +47,26 @@ mouse_filter = 2
 theme = ExtResource("theme")
 theme_override_constants/separation = 12
 
-[node name="Navigation" type="HBoxContainer" parent="UI/Interface"]
+[node name="NavigationSpace" type="Control" parent="UI/Interface"]
+custom_minimum_size = Vector2(0, 44)
+mouse_filter = 2
+
+[node name="Navigation" type="HBoxContainer" parent="UI"]
 layout_mode = 2
 mouse_filter = 2
 
-[node name="SoundSlot" type="Control" parent="UI/Interface/Navigation"]
+[node name="MapButton" parent="UI/Navigation" instance=ExtResource("map_button")]
 layout_mode = 2
-mouse_filter = 2
-script = ExtResource("sound_slot")
 
-[node name="Spacer" type="Control" parent="UI/Interface/Navigation"]
+[node name="Spacer" type="Control" parent="UI/Navigation"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="MapButton" type="Button" parent="UI/Interface/Navigation"]
-custom_minimum_size = Vector2(108, 44)
+[node name="SoundSlot" type="Control" parent="UI/Navigation"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 26
-text = "На карту"
+mouse_filter = 2
+script = ExtResource("sound_slot")
 
 [node name="Header" type="HBoxContainer" parent="UI/Interface"]
 layout_mode = 2

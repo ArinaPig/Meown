@@ -4,7 +4,7 @@ const PREFS_PATH := "user://audio.cfg"
 const DEFAULT_LEVELS := {"Master": 80, "Music": 40, "Effects": 85}
 const MIX_GAIN_DB := {"Music": -4.0, "Effects": 7.0}
 const SoundButtonSlot := preload("res://scenes/SoundButtonSlot.gd")
-const BUTTON_SIZE := Vector2(80, 44)
+const BUTTON_SIZE := Vector2(48, 44)
 const BUTTON_INSET := 12.0
 const HEADER_HEIGHT := BUTTON_SIZE.y + 2 * BUTTON_INSET
 
@@ -51,8 +51,10 @@ func _build_settings_overlay() -> void:
 	add_child(overlay)
 	var settings := preload("res://scenes/SoundSettings.gd").new()
 	overlay.add_child(settings)
-	sound_button.text = "Звук"
-	sound_button.tooltip_text = "Настройки звука"
+	sound_button.icon = load("res://assets/ui/settings.svg")
+	sound_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sound_button.tooltip_text = "Настройки"
+	sound_button.accessibility_name = sound_button.tooltip_text
 	sound_button.theme = preload("res://scenes/minigames/MinigameTheme.tres")
 	overlay.add_child(sound_button)
 	sound_button.pressed.connect(settings.open)
@@ -66,7 +68,7 @@ func _layout_sound_button() -> void:
 		return
 	sound_button.size = BUTTON_SIZE
 	var safe := GameState.interface_safe_rect(get_viewport())
-	var x := safe.position.x + BUTTON_INSET if safe.size.y >= safe.size.x else safe.end.x - BUTTON_INSET - BUTTON_SIZE.x
+	var x := safe.end.x - BUTTON_INSET - BUTTON_SIZE.x
 	sound_button.position = Vector2(x, safe.position.y + BUTTON_INSET)
 
 func place_button_at(slot: SoundButtonSlot) -> void:

@@ -16,9 +16,9 @@ const MIN_TOUCH_SIZE := 44.0
 @onready var targets: Node2D = $Room/Targets
 @onready var interface: VBoxContainer = $UI/Interface
 @onready var room_slot: Control = $UI/Interface/RoomSlot
-@onready var navigation: HBoxContainer = $UI/Interface/Navigation
-@onready var sound_slot: GameAudio.SoundButtonSlot = $UI/Interface/Navigation/SoundSlot
-@onready var map_button: Button = $UI/Interface/Navigation/MapButton
+@onready var navigation: HBoxContainer = $UI/Navigation
+@onready var sound_slot: GameAudio.SoundButtonSlot = $UI/Navigation/SoundSlot
+@onready var map_button: Button = $UI/Navigation/MapButton
 @onready var level_name: Label = $UI/Interface/Header/LevelName
 @onready var clock: Label = $UI/Interface/Header/Clock
 @onready var clock_spacer: Control = $UI/Interface/Header/ClockSpacer
@@ -140,9 +140,8 @@ func _layout_interface() -> void:
 	interface.offset_left = center_offset - half_width
 	interface.offset_right = center_offset + half_width
 	interface.offset_top = safe.position.y + GameAudio.BUTTON_INSET
-	var portrait := viewport_size.y >= viewport_size.x
-	navigation.move_child(sound_slot if portrait else map_button, 0)
-	navigation.move_child(map_button if portrait else sound_slot, 2)
+	navigation.position = safe.position + Vector2.ONE * GameAudio.BUTTON_INSET
+	navigation.size = Vector2(safe.size.x - 2 * GameAudio.BUTTON_INSET, GameAudio.BUTTON_SIZE.y)
 	interface.offset_bottom = safe.end.y - viewport_size.y - 16
 	_size_hud(safe.size)
 	_fit_room.call_deferred()
@@ -150,8 +149,6 @@ func _layout_interface() -> void:
 
 func _size_hud(available: Vector2) -> void:
 	var ui_scale := clampf(minf(available.x, available.y) / 480.0, 0.9, 1.25)
-	map_button.custom_minimum_size = Vector2(108.0 * ui_scale, GameAudio.BUTTON_SIZE.y)
-	map_button.add_theme_font_size_override("font_size", roundi(20.0 * ui_scale))
 	clock.custom_minimum_size.x = 76 * ui_scale
 	clock_spacer.custom_minimum_size.x = clock.custom_minimum_size.x
 	level_name.add_theme_font_size_override("font_size", roundi(22.0 * ui_scale))

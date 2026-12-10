@@ -6,6 +6,7 @@ func _ready() -> void:
 
 func _fit_panel() -> void:
 	var safe := GameState.interface_safe_rect(get_viewport()).intersection(get_global_rect())
+	$MapButton.position = safe.position - global_position + Vector2.ONE * GameAudio.BUTTON_INSET
 	$Center.offset_left = safe.position.x - global_position.x
 	$Center.offset_top = safe.position.y - global_position.y
 	$Center.offset_right = safe.end.x - get_global_rect().end.x
@@ -25,7 +26,7 @@ func present(title: String, summary: String, retry: Callable, advance := Callabl
 	retry_button.visible = retry.is_valid()
 	if retry_button.visible:
 		retry_button.pressed.connect(retry, CONNECT_ONE_SHOT)
-	var done: Button = content.get_node("MapButton")
+	var done: Button = $MapButton
 	done.pressed.connect(GameState.return_to_map, CONNECT_ONE_SHOT)
 	var actions := [next, retry_button, done].filter(func(button: Button): return button.visible)
 	for i in actions.size():

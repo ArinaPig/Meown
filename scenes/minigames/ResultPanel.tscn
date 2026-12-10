@@ -3,6 +3,8 @@
 [ext_resource type="Theme" path="res://scenes/minigames/MinigameTheme.tres" id="theme"]
 [ext_resource type="Script" path="res://scenes/minigames/ResultPanel.gd" id="script"]
 
+[ext_resource type="PackedScene" path="res://scenes/MapButton.tscn" id="map_button"]
+
 [node name="Result" type="ColorRect"]
 anchors_preset = 15
 anchor_right = 1.0
@@ -49,7 +51,5 @@ custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 text = "Играть ещё"
 
-[node name="MapButton" type="Button" parent="Center/Panel/Content"]
-custom_minimum_size = Vector2(0, 52)
+[node name="MapButton" parent="." instance=ExtResource("map_button")]
 layout_mode = 2
-text = "На карту"

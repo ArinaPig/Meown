@@ -11,6 +11,8 @@ Categories=Game;
 [X-Aurora-Application]
 Orientation=All
 SmallScreenOrientation=Portrait
+LargeScreenOrientation=Landscape
+ExtraLargeScreenOrientation=Landscape
 
 [X-Application]
 Permissions=Audio
